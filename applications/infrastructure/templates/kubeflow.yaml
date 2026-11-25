@@ -1,0 +1,37 @@
+{{- if .Values.components.kubeflow.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ml-platform-kubeflow-pipelines
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: ml-platform
+  source:
+    repoURL: {{ .Values.git.repoURL | quote }}
+    targetRevision: {{ .Values.git.targetRevision | quote }}
+    path: ml-platform/infrastructure/kubeflow-pipelines
+    kustomize:
+      patches:
+        - target:
+            kind: PersistentVolumeClaim
+            name: mysql-pv-claim
+          patch: |-
+            - op: add
+              path: /spec/storageClassName
+              value: {{ .Values.storageClass | quote }}
+        - target:
+            kind: PersistentVolumeClaim
+            name: seaweedfs-pvc
+          patch: |-
+            - op: add
+              path: /spec/storageClassName
+              value: {{ .Values.storageClass | quote }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kubeflow
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]
+{{- end }}

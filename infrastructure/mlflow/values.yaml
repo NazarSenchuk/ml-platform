@@ -1,0 +1,6 @@
+# Local chart defaults required to render platform-owned templates.
+postgresCredentials:
+  secretName: mlflow-postgres-credentials
+  username: mlflowuser
+  database: mlflow
+  passwordLength: 32

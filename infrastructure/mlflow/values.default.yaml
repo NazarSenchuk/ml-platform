@@ -1,0 +1,42 @@
+postgresCredentials:
+  secretName: mlflow-postgres-credentials
+  username: mlflowuser
+  database: mlflow
+  passwordLength: 32
+
+mlflow:
+  ingress:
+    enabled: true
+
+  artifactRoot:
+    s3:
+      enabled: true
+      path: mlflow/
+      existingSecret:
+        name: "aws-s3-secret"
+
+  backendStore:
+    databaseConnectionCheck: true
+    existingDatabaseSecret:
+      name: mlflow-postgres-credentials
+      usernameKey: username
+      passwordKey: password
+
+
+  postgresql:
+    enabled: true
+    architecture: standalone
+    image:
+      repository: bitnamilegacy/postgresql
+    auth:
+      username: mlflowuser
+      existingSecret: mlflow-postgres-credentials
+      secretKeys:
+        userPasswordKey: password
+      database: mlflow
+    primary:
+      service:
+        ports:
+          postgresql: 5432
+      persistence:
+        enabled: true

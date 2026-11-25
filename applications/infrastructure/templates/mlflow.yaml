@@ -1,0 +1,45 @@
+{{- if .Values.components.mlflow.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ml-platform-mlflow
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: ml-platform
+  source:
+    repoURL: {{ .Values.git.repoURL | quote }}
+    targetRevision: {{ .Values.git.targetRevision | quote }}
+    path: ml-platform/infrastructure/mlflow
+    helm:
+      valueFiles:
+        - values.default.yaml
+        - values.{{ .Values.mode }}.yaml
+      valuesObject:
+        mlflow:
+          artifactRoot:
+            s3:
+              bucket: {{.Values.bucketName}}
+          ingress:
+            className: {{ .Values.ingressClassName }}
+            tls:
+              - secretName: mlflow-tls
+                hosts:
+                  - mlflow.{{ .Values.domainName }}
+            hosts:
+              - host: mlflow.{{ .Values.domainName }}
+                paths:
+                  - path: /
+                    pathType: Prefix
+          postgresql:
+            primary:
+              persistence:
+                storageClass: {{ .Values.storageClass | quote }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mlflow
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]
+{{- end }}

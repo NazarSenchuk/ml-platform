@@ -1,0 +1,14 @@
+kserve-resources:
+  kserve:
+    storage:
+      resources:
+        requests: {cpu: 250m, memory: 256Mi}
+        limits: {cpu: '1', memory: 1Gi}
+    inferenceservice:
+      resources:
+        requests: {cpu: '1', memory: 2Gi}
+        limits: {cpu: '2', memory: 4Gi}
+    controller:
+      resources:
+        requests: {cpu: 500m, memory: 512Mi}
+        limits: {cpu: '1', memory: 1Gi}

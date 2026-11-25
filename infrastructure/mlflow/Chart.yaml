@@ -1,0 +1,10 @@
+apiVersion: v2
+name: mlflow
+description: ML platform MLflow integration boundary
+type: application
+version: 0.1.0
+appVersion: "v1"
+dependencies:
+  - name: mlflow
+    version: "1.11.7"
+    repository: "https://community-charts.github.io/helm-charts"
