@@ -18,10 +18,10 @@ spec:
 
   generators:
     - git:
-        repoURL: git@github.com:NazarSenchuk/churn_prediction.git
+        repoURL: git@github.com:NazarSenchuk/ml-platform.git
         revision: main
         files:
-          - path: ml-platform/projects/*/project.yaml
+          - path: projects/*/project.yaml
 
   template:
     metadata:
@@ -35,7 +35,7 @@ spec:
       project: ml-platform
 
       source:
-        repoURL: git@github.com:NazarSenchuk/churn_prediction.git
+        repoURL: git@github.com:NazarSenchuk/ml-platform.git
         targetRevision: main
         path: '{{ .path.path }}/templates'
 
@@ -69,10 +69,10 @@ spec:
     - matrix:
         generators:
           - git:
-              repoURL: git@github.com:NazarSenchuk/churn_prediction.git
+              repoURL: git@github.com:NazarSenchuk/ml-platform.git
               revision: main
               files:
-                - path: ml-platform/projects/*/project.yaml
+                - path: projects/*/project.yaml
 
           - list:
               elements:
@@ -88,16 +88,16 @@ spec:
       project: ml-platform
 
       sources:
-        - repoURL: git@github.com:NazarSenchuk/churn_prediction.git
+        - repoURL: git@github.com:NazarSenchuk/ml-platform.git
           targetRevision: main
-          path: ml-platform/charts/ml-project
+          path: charts/ml-project
 
           helm:
             valueFiles:
               - '$projects/{{ .path.path }}/project.yaml'
               - '$projects/{{ .path.path }}/environments/{{ .environment }}.yaml'
 
-        - repoURL: git@github.com:NazarSenchuk/churn_prediction.git
+        - repoURL: git@github.com:NazarSenchuk/ml-platform.git
           targetRevision: main
           ref: projects
 

@@ -10,7 +10,7 @@ spec:
   source:
     repoURL: "${REPO_URL}"
     targetRevision: "${REVISION}"
-    path: ml-platform/applications/infrastructure
+    path: applications/infrastructure
     helm:
       parameters:
         - name: mode

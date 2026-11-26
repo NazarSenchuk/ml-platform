@@ -2,11 +2,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPO_URL="${REPO_URL:-https://github.com/NazarSenchuk/churn_prediction.git}"
+REPO_URL="${REPO_URL:-https://github.com/NazarSenchuk/ml-platform.git}"
 REVISION="${REVISION:-main}"
 PROJECTS_REPO_URL="${PROJECTS_REPO_URL:-$REPO_URL}"
 PROJECTS_REVISION="${PROJECTS_REVISION:-$REVISION}"
-PROJECTS_PATH="${PROJECTS_PATH:-ml-platform/projects}"
+PROJECTS_PATH="${PROJECTS_PATH:-projects}"
 ARGOCD_NAMESPACE="${ARGOCD_NAMESPACE:-argocd}"
 PLATFORM_MODE="${PLATFORM_MODE:-minimal}"
 PLATFORM_STORAGE_CLASS="${PLATFORM_STORAGE_CLASS:-g2}"

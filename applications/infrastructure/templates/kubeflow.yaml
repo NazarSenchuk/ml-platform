@@ -11,7 +11,7 @@ spec:
   source:
     repoURL: {{ .Values.git.repoURL | quote }}
     targetRevision: {{ .Values.git.targetRevision | quote }}
-    path: ml-platform/infrastructure/kubeflow-pipelines
+    path: infrastructure/kubeflow-pipelines
     kustomize:
       patches:
         - target:

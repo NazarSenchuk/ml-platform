@@ -5,7 +5,6 @@ on:
     branches: ['**']
     paths:
       - 'projects/**'
-      - 'scripts/compile-projects.py'
       - '.github/workflows/compile-projects.yaml'
   workflow_dispatch:
 
@@ -27,18 +26,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install KFP compiler
+      - name: Install KFP
         run: python -m pip install 'kfp[kubernetes]==2.18.2'
-      - name: Discover and compile projects
-        run: python scripts/compile-projects.py
+
+      - name: Compile projects in parallel
+        shell: bash
+        run: |
+          shopt -s nullglob
+          descriptors=(projects/*/project.yaml)
+          echo "Discovered ${#descriptors[@]} projects"
+          if (( ${#descriptors[@]} == 0 )); then exit 0; fi
+
+          printf '%s\0' "${descriptors[@]}" | xargs -0 -n1 -P "$(nproc)" bash -ec '
+            cd "$(dirname "$1")"
+            echo "Compiling ${PWD##*/}"
+            mkdir -p templates
+            python pipeline.py --output templates/pipeline.yaml
+          ' _
+
       - name: Commit generated manifests
         shell: bash
         run: |
           shopt -s nullglob
-          manifests=(projects/*/templates/pipeline.yaml)
-          if (( ${#manifests[@]} == 0 )); then exit 0; fi
-          git add -- "${manifests[@]}"
-          git diff --cached --check
+          for descriptor in projects/*/project.yaml; do
+            git add -- "${descriptor%/project.yaml}/templates/pipeline.yaml"
+          done
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
