@@ -2,7 +2,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: ml-platform
-  namespace: argocd
+  namespace: {{ .Release.Namespace }}
 spec:
   description: Shared ML platform infrastructure
   sourceRepos:

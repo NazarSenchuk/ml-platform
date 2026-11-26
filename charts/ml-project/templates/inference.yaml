@@ -1,0 +1,28 @@
+{{- $serving := .Values.serving -}}
+{{- $model := $serving.model -}}
+{{- if and $serving.enabled (or $model.storageUri $model.version) -}}
+{{- $project := required "name is required when serving a model" .Values.name -}}
+{{- $uri := $model.storageUri -}}
+{{- if not $uri -}}
+{{- $bucket := required "set serving.model.storageUri or provide bucketName for the model version" .Values.bucketName -}}
+{{- $uri = printf "s3://%s/%s/%v" $bucket $project $model.version -}}
+{{- end -}}
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: {{ $project | quote }}
+spec:
+  predictor:
+    serviceAccountName: {{ $serving.serviceAccountName | quote }}
+    minReplicas: {{ $serving.replicas.min }}
+    maxReplicas: {{ $serving.replicas.max }}
+    {{- with .Values.dockerPullSecret }}
+    imagePullSecrets:
+      - name: {{ . | quote }}
+    {{- end }}
+    model:
+      modelFormat:
+        name: {{ $serving.framework | quote }}
+      runtime: {{ $serving.runtime | quote }}
+      storageUri: {{ $uri | quote }}
+{{- end }}

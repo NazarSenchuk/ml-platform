@@ -1,0 +1,23 @@
+name: 
+dockerPullSecret:
+
+pipeline:
+  entrypoint: 
+training:
+    resources:
+        cpu: "2"
+        memory: 4Gi
+        gpu: 0
+
+serving:
+    enabled: true
+    runtime: mlserver
+    serviceAccountName: s3-model-reader
+    framework: sklearn
+    model:
+      version: null
+      storageUri: null
+
+    replicas:
+      min: 1
+      max: 1

@@ -1,8 +1,4 @@
-postgresCredentials:
-  secretName: mlflow-postgres-credentials
-  username: mlflowuser
-  database: mlflow
-  passwordLength: 32
+
 
 mlflow:
   ingress:
@@ -29,7 +25,7 @@ mlflow:
     image:
       repository: bitnamilegacy/postgresql
     auth:
-      username: mlflowuser
+      username: mlflow
       existingSecret: mlflow-postgres-credentials
       secretKeys:
         userPasswordKey: password

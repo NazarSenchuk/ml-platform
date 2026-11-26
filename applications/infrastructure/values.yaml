@@ -7,8 +7,13 @@ ingressClassName: traefik # ingress class Name that will be used for components 
 bucketName: bucket #Name of bucket that will be used for mlflow
 
 git:
-  repoURL: git@github.com:NazarSenchuk/churn_prediction.git
+  repoURL: https://github.com/NazarSenchuk/churn_prediction.git
   targetRevision: main
+
+projects:
+  repoURL: "" # Defaults to git.repoURL
+  targetRevision: "" # Defaults to git.targetRevision
+  path: ml-platform/projects
 
 components:
   secretGenerator:

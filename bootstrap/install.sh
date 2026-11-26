@@ -2,8 +2,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPO_URL="${REPO_URL:-$(git -C "$ROOT_DIR/.." remote get-url origin 2>/dev/null || true)}"
+REPO_URL="${REPO_URL:-https://github.com/NazarSenchuk/churn_prediction.git}"
 REVISION="${REVISION:-main}"
+PROJECTS_REPO_URL="${PROJECTS_REPO_URL:-$REPO_URL}"
+PROJECTS_REVISION="${PROJECTS_REVISION:-$REVISION}"
+PROJECTS_PATH="${PROJECTS_PATH:-ml-platform/projects}"
 ARGOCD_NAMESPACE="${ARGOCD_NAMESPACE:-argocd}"
 PLATFORM_MODE="${PLATFORM_MODE:-minimal}"
 PLATFORM_STORAGE_CLASS="${PLATFORM_STORAGE_CLASS:-g2}"
@@ -38,7 +41,7 @@ if [[ -z "${AWS_ACCESS_KEY_ID:-}" || -z "${AWS_SECRET_ACCESS_KEY:-}" ]]; then
     exit 1
   fi
 
-  echo "Enter the S3 credentials for MLflow artifact storage. They will not be displayed or committed."
+  echo "Enter the S3 credentials for MLflow and KServe. They will not be displayed or committed."
   if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then
     read -r -s -p "AWS access key ID: " AWS_ACCESS_KEY_ID
     echo
@@ -75,7 +78,14 @@ kubectl create secret generic aws-s3-secret --namespace mlflow --type=Opaque \
   --from-env-file="$S3_CREDENTIALS_FILE" --dry-run=client -o yaml | \
   kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
 
-export REPO_URL REVISION ARGOCD_NAMESPACE PLATFORM_MODE PLATFORM_STORAGE_CLASS PLATFORM_DOMAIN_NAME PLATFORM_INGRESS_CLASS_NAME PLATFORM_BUCKET_NAME
+# KServe workloads in the kserve namespace use this secret via their service account.
+kubectl create namespace kserve --dry-run=client -o yaml | \
+  kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
+kubectl create secret generic aws-s3-access --namespace kserve --type=Opaque \
+  --from-env-file="$S3_CREDENTIALS_FILE" --dry-run=client -o yaml | \
+  kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
+
+export REPO_URL REVISION PROJECTS_REPO_URL PROJECTS_REVISION PROJECTS_PATH ARGOCD_NAMESPACE PLATFORM_MODE PLATFORM_STORAGE_CLASS PLATFORM_DOMAIN_NAME PLATFORM_INGRESS_CLASS_NAME PLATFORM_BUCKET_NAME
 envsubst < "$ROOT_DIR/bootstrap/root-application.yaml" | kubectl apply -f -
 
 echo "Bootstrap complete. Argo CD is reconciling ml-platform ($PLATFORM_MODE mode) from $REPO_URL at $REVISION."

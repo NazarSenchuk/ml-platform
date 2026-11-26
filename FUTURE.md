@@ -1,14 +1,14 @@
 - Create chart for pipeline project.
 - using project.yaml as values for chart.
 - Review Copier with own UI
-- Port
+- Try Port
 - simply with github action
 - Review such applicaitonset logic or init applications only by projects and use additional serving environment parameters in project.yaml:
 ``` pipeline appset
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: ml-pipelines
+  name: ml-projects  
   namespace: argocd
 
 spec:
@@ -37,7 +37,7 @@ spec:
       source:
         repoURL: git@github.com:NazarSenchuk/churn_prediction.git
         targetRevision: main
-        path: '{{ .path.path }}/generated'
+        path: '{{ .path.path }}/templates'
 
       destination:
         server: https://kubernetes.default.svc
