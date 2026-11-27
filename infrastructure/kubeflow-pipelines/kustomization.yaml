@@ -6,10 +6,7 @@ resources:
   - github.com/kubeflow/pipelines/manifests/kustomize/env/cert-manager/base?ref=2.18.2
 
 patches:
-  - target:
-      kind: Service
-      name: ml-pipeline
-    patch: |
+
      
   - target:
       kind: NetworkPolicy
