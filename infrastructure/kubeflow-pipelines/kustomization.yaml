@@ -10,24 +10,7 @@ patches:
       kind: Service
       name: ml-pipeline
     patch: |
-      - op: replace
-        path: /spec/type
-        value: NodePort
-      - op: add
-        path: /spec/ports/0/nodePort
-        value: 30088
-
-  - target:
-      kind: Service
-      name: ml-pipeline-ui
-    patch: |
-      - op: replace
-        path: /spec/type
-        value: NodePort
-      - op: add
-        path: /spec/ports/0/nodePort
-        value: 30080
-
+     
   - target:
       kind: NetworkPolicy
       name: default-allow-same-namespace

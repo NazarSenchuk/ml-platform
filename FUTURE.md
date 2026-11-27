@@ -1,4 +1,5 @@
 - Update init script , to input parameters except platform repo.Passing platform repo by default
+- After generation of root-applicaiton we should have files with values not variables inside.
 - Add custom logic in init script , do not show logs of argocd and other underhood 
 -  We should pass plaftform repo credentials if it private as well to argocd 
 - Add ingress for argocd during initialization by -set
