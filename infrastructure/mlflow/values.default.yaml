@@ -1,6 +1,8 @@
 
 
 mlflow:
+  extraSecretNamesForEnvFrom:
+    - mlflow-postgres-credentials
   ingress:
     enabled: true
 
@@ -13,7 +15,10 @@ mlflow:
 
   backendStore:
     databaseConnectionCheck: true
-
+    existingDatabaseSecret:
+        name: mlflow-postgres-credentials
+        usernameKey: username
+        passwordKey: password
 
 
   postgresql:
@@ -23,10 +28,10 @@ mlflow:
       repository: bitnamilegacy/postgresql
     auth:
       username: mlflow
-      existingSecret: ml-platform-mlflow-postgresql
+      database: mlflow
+      existingSecret: mlflow-postgres-credentials
       secretKeys:
         userPasswordKey: password
-      database: mlflow
     primary:
       service:
         ports:
