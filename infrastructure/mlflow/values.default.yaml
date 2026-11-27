@@ -2,7 +2,7 @@
 
 mlflow:
   extraSecretNamesForEnvFrom:
-    - mlflow-postgres-credentials
+    - ml-platform-mlflow-postgresql
   ingress:
     enabled: true
 
@@ -16,7 +16,7 @@ mlflow:
   backendStore:
     databaseConnectionCheck: true
     existingDatabaseSecret:
-        name: mlflow-postgres-credentials
+        name: ml-platform-mlflow-postgresql
         usernameKey: username
         passwordKey: password
 
@@ -29,7 +29,7 @@ mlflow:
     auth:
       username: mlflow
       database: mlflow
-      existingSecret: mlflow-postgres-credentials
+      existingSecret: ml-platform-mlflow-postgresql
       secretKeys:
         userPasswordKey: password
     primary:
