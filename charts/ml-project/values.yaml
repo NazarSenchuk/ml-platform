@@ -1,5 +1,5 @@
 name: 
-dockerPullSecret:
+dockerPullSecret: image-pull-secret
 
 pipeline:
   entrypoint: 

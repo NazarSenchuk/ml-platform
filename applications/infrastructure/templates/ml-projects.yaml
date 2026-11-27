@@ -24,7 +24,7 @@ spec:
       source:
         repoURL: {{ default .Values.git.repoURL .Values.projects.repoURL | quote }}
         targetRevision: {{ default .Values.git.targetRevision .Values.projects.targetRevision | quote }}
-        path: '{{ `{{ .path.path }}` }}/templates'
+        path: '{{ `{{ .path.path }}` }}'
       destination:
         server: https://kubernetes.default.svc
         namespace: 'ml-{{ `{{ .metadata.owner }}` }}'
