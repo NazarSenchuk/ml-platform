@@ -23,7 +23,7 @@ mlflow:
       repository: bitnamilegacy/postgresql
     auth:
       username: mlflow
-      existingSecret: mlflow-postgres-credentials
+      existingSecret: ml-platform-mlflow-postgresql
       secretKeys:
         userPasswordKey: password
       database: mlflow
