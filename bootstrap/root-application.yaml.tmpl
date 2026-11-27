@@ -2,42 +2,42 @@ apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: ml-platform-root
-  namespace: "${ARGOCD_NAMESPACE}"
+  namespace: ${ARGOCD_NAMESPACE}
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
   source:
-    repoURL: "${REPO_URL}"
-    targetRevision: "${REVISION}"
+    repoURL: ${REPO_URL}
+    targetRevision: ${REVISION}
     path: applications/infrastructure
     helm:
       parameters:
         - name: mode
-          value: "${PLATFORM_MODE}"
+          value: ${PLATFORM_MODE}
         - name: git.repoURL
-          value: "${REPO_URL}"
+          value: ${REPO_URL}
         - name: git.targetRevision
-          value: "${REVISION}"
+          value: ${REVISION}
           forceString: true
         - name: projects.repoURL
-          value: "${PROJECTS_REPO_URL}"
+          value: ${PROJECTS_REPO_URL}
         - name: projects.targetRevision
-          value: "${PROJECTS_REVISION}"
+          value: ${PROJECTS_REVISION}
           forceString: true
         - name: projects.path
-          value: "${PROJECTS_PATH}"
+          value: ${PROJECTS_PATH}
         - name: storageClass
-          value: "${PLATFORM_STORAGE_CLASS}"
+          value: ${PLATFORM_STORAGE_CLASS}
         - name: domainName
-          value: "${PLATFORM_DOMAIN_NAME}"
+          value: ${PLATFORM_DOMAIN_NAME}
         - name: ingressClassName
-          value: "${PLATFORM_INGRESS_CLASS_NAME}"
+          value: ${PLATFORM_INGRESS_CLASS_NAME}
         - name: bucketName
-          value: "${PLATFORM_BUCKET_NAME}"
+          value: ${PLATFORM_BUCKET_NAME}
   destination:
     server: https://kubernetes.default.svc
-    namespace: "${ARGOCD_NAMESPACE}"
+    namespace: ${ARGOCD_NAMESPACE}
   syncPolicy:
     automated:
       prune: true

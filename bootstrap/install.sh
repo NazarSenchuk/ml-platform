@@ -2,22 +2,35 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPO_URL="${REPO_URL:-https://github.com/NazarSenchuk/ml-platform.git}"
-REVISION="${REVISION:-main}"
-PROJECTS_REPO_URL="${PROJECTS_REPO_URL:-$REPO_URL}"
-PROJECTS_REVISION="${PROJECTS_REVISION:-$REVISION}"
-PROJECTS_PATH="${PROJECTS_PATH:-projects}"
-ARGOCD_NAMESPACE="${ARGOCD_NAMESPACE:-argocd}"
-PLATFORM_MODE="${PLATFORM_MODE:-minimal}"
-PLATFORM_STORAGE_CLASS="${PLATFORM_STORAGE_CLASS:-g2}"
-PLATFORM_DOMAIN_NAME="${PLATFORM_DOMAIN_NAME:-example.com}"
-PLATFORM_INGRESS_CLASS_NAME="${PLATFORM_INGRESS_CLASS_NAME:-traefik}"
-PLATFORM_BUCKET_NAME="${PLATFORM_BUCKET_NAME:-bucket}"
-
-if [[ -z "$REPO_URL" ]]; then
-  echo "Set REPO_URL to the Git repository Argo CD should reconcile." >&2
-  exit 1
+if [[ -z ${REPO_URL:-} ]]; then
+  if [[ -e "$ROOT_DIR/.git" ]] && command -v git >/dev/null; then
+    REPO_URL=$(git -C "$ROOT_DIR" remote get-url origin 2>/dev/null) || REPO_URL=""
+  fi
+  REPO_URL=${REPO_URL:-https://github.com/NazarSenchuk/ml-platform.git}
 fi
+
+manifest_keys=(REPO_URL)
+input() {
+  local key=$1 label=$2 default=$3 answer=""
+  manifest_keys+=("$key")
+  if [[ -z ${!key:-} ]]; then
+    if [[ -t 0 ]]; then
+      read -r -p "$label [$default]: " answer
+    fi
+    printf -v "$key" '%s' "${answer:-$default}"
+  fi
+}
+
+input REVISION "Platform revision" main
+input PROJECTS_REPO_URL "Projects repository URL" "$REPO_URL"
+input PROJECTS_REVISION "Projects revision" "$REVISION"
+input PROJECTS_PATH "Projects directory" projects
+input ARGOCD_NAMESPACE "Argo CD namespace" argocd
+input PLATFORM_MODE "Platform mode (minimal/medium/high)" minimal
+input PLATFORM_STORAGE_CLASS "Storage class" g2
+input PLATFORM_DOMAIN_NAME "Domain name" example.com
+input PLATFORM_INGRESS_CLASS_NAME "Ingress class" traefik
+input PLATFORM_BUCKET_NAME "S3 bucket name" bucket
 
 case "$PLATFORM_MODE" in
   minimal|medium|high) ;;
@@ -31,7 +44,7 @@ for value_name in PLATFORM_STORAGE_CLASS PLATFORM_DOMAIN_NAME PLATFORM_INGRESS_C
   fi
 done
 
-for command in helm kubectl envsubst; do
+for command in helm kubectl python3; do
   command -v "$command" >/dev/null || { echo "Missing required command: $command" >&2; exit 1; }
 done
 
@@ -63,29 +76,61 @@ trap 'rm -f "$S3_CREDENTIALS_FILE"' EXIT
 printf 'AWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\n' \
   "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" > "$S3_CREDENTIALS_FILE"
 
-helm repo add argo https://argoproj.github.io/argo-helm
-helm repo update
-helm upgrade --install argocd argo/argo-cd \
-  --namespace "$ARGOCD_NAMESPACE" --create-namespace \
-  --set configs.params.server.insecure=true
-kubectl rollout status deployment/argocd-server -n "$ARGOCD_NAMESPACE" --timeout=5m
+manifest="$ROOT_DIR/bootstrap/root-application.yaml"
+step() {
+  stage=$1
+  printf '%s...\n' "$stage"
+}
+exec 3>&2
+trap 'printf "Bootstrap failed during step: %s (exit %s).\n" "$stage" "$?" >&3' ERR
+step "Generate root application"
+export "${manifest_keys[@]}"
+python3 - "$manifest" "${manifest_keys[@]}" <<'PYTHON'
+import json
+import os
+from pathlib import Path
+from string import Template
+import sys
+from tempfile import NamedTemporaryFile
 
-# MLflow reads these exact key names through artifactRoot.s3.existingSecret.
-# Server-side apply avoids writing credentials to kubectl's last-applied annotation.
-kubectl create namespace mlflow --dry-run=client -o yaml | \
-  kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
-kubectl create secret generic aws-s3-secret --namespace mlflow --type=Opaque \
-  --from-env-file="$S3_CREDENTIALS_FILE" --dry-run=client -o yaml | \
-  kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
+output = Path(sys.argv[1])
+template = Template(Path(str(output) + ".tmpl").read_text())
+values = {key: json.dumps(os.environ[key]) for key in sys.argv[2:]}
+rendered = template.substitute(values)
+with NamedTemporaryFile(mode="w", dir=output.parent, delete=False) as tmp:
+    tmp.write(rendered)
+os.replace(tmp.name, output)
+PYTHON
 
-# KServe workloads in the kserve namespace use this secret via their service account.
-kubectl create namespace kserve --dry-run=client -o yaml | \
-  kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
-kubectl create secret generic aws-s3-access --namespace kserve --type=Opaque \
-  --from-env-file="$S3_CREDENTIALS_FILE" --dry-run=client -o yaml | \
-  kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
+step "Install Argo CD"
+{
+  helm repo add argo https://argoproj.github.io/argo-helm
+  helm repo update
+  helm upgrade --install argocd argo/argo-cd \
+    --namespace "$ARGOCD_NAMESPACE" --create-namespace \
+    --set configs.params.server.insecure=true
+} >/dev/null 2>&1
+step "Wait for Argo CD"
+kubectl rollout status deployment/argocd-server -n "$ARGOCD_NAMESPACE" --timeout=5m >/dev/null 2>&1
 
-export REPO_URL REVISION PROJECTS_REPO_URL PROJECTS_REVISION PROJECTS_PATH ARGOCD_NAMESPACE PLATFORM_MODE PLATFORM_STORAGE_CLASS PLATFORM_DOMAIN_NAME PLATFORM_INGRESS_CLASS_NAME PLATFORM_BUCKET_NAME
-envsubst < "$ROOT_DIR/bootstrap/root-application.yaml" | kubectl apply -f -
+step "Configure S3 credentials for MLflow and KServe"
+{
+  # MLflow reads these exact key names through artifactRoot.s3.existingSecret.
+  # Server-side apply avoids writing credentials to kubectl's last-applied annotation.
+  kubectl create namespace mlflow --dry-run=client -o yaml | \
+    kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
+  kubectl create secret generic aws-s3-secret --namespace mlflow --type=Opaque \
+    --from-env-file="$S3_CREDENTIALS_FILE" --dry-run=client -o yaml | \
+    kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
 
-echo "Bootstrap complete. Argo CD is reconciling ml-platform ($PLATFORM_MODE mode) from $REPO_URL at $REVISION."
+  # KServe workloads in the kserve namespace use this secret via their service account.
+  kubectl create namespace kserve --dry-run=client -o yaml | \
+    kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
+  kubectl create secret generic aws-s3-access --namespace kserve --type=Opaque \
+    --from-env-file="$S3_CREDENTIALS_FILE" --dry-run=client -o yaml | \
+    kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
+} >/dev/null 2>&1
+
+step "Apply root application"
+kubectl apply -f "$manifest" >/dev/null 2>&1
+echo "Bootstrap complete. Argo CD is reconciling ml-platform ($PLATFORM_MODE mode). Manifest: $manifest"
