@@ -13,10 +13,10 @@ mlflow:
 
   backendStore:
     databaseConnectionCheck: true
-    existingDatabaseSecret:
-      name: mlflow-postgres-credentials
-      usernameKey: username
-      passwordKey: password
+  existingDatabaseSecret:
+    name: mlflow-postgres-credentials
+    usernameKey: username
+    passwordKey: password
 
 
   postgresql:
