@@ -38,3 +38,63 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/args/-
         value: --tls_key_filename=tls.key
+
+  - target:
+      kind: Deployment
+      name: cache-deployer-deployment
+    patch: |
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: cache-deployer-deployment
+
+  - target:
+      kind: ServiceAccount
+      name: kubeflow-pipelines-cache-deployer-sa
+    patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: kubeflow-pipelines-cache-deployer-sa
+
+  - target:
+      kind: Role
+      name: kubeflow-pipelines-cache-deployer-role
+    patch: |
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: Role
+      metadata:
+        name: kubeflow-pipelines-cache-deployer-role
+
+  - target:
+      kind: RoleBinding
+      name: kubeflow-pipelines-cache-deployer-rolebinding
+    patch: |
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: kubeflow-pipelines-cache-deployer-rolebinding
+
+  - target:
+      kind: ClusterRole
+      name: kubeflow-pipelines-cache-deployer-clusterrole
+    patch: |
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRole
+      metadata:
+        name: kubeflow-pipelines-cache-deployer-clusterrole
+
+  - target:
+      kind: ClusterRoleBinding
+      name: kubeflow-pipelines-cache-deployer-clusterrolebinding
+    patch: |
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRoleBinding
+      metadata:
+        name: kubeflow-pipelines-cache-deployer-clusterrolebinding

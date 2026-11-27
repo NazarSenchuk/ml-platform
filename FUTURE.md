@@ -2,3 +2,4 @@
 - Add custom logic in init script , do not show logs of argocd and other
 - Add ingress for argocd 
 - Split AppSet of MLProject from root application.
+- Why aws s3 secret have different names
