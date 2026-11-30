@@ -51,6 +51,16 @@ patches:
         value: --tls_key_filename=tls.key
 
   - target:
+      kind: MutatingWebhookConfiguration
+      name: cache-webhook-kubeflow
+    patch: |
+      $patch: delete
+      apiVersion: admissionregistration.k8s.io/v1
+      kind: MutatingWebhookConfiguration
+      metadata:
+        name: cache-webhook-kubeflow
+
+  - target:
       kind: Deployment
       name: cache-deployer-deployment
     patch: |
