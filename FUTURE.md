@@ -1,10 +1,6 @@
-- Update init script , to input parameters except platform repo.Passing platform repo by  default maybe with get get
-- After generation of root-applicaiton we should have files with values not variables inside.
-- Add custom logic in init script , do not show logs of argocd and other underhood 
--  We should pass plaftform repo credentials if it private as well to argocd 
-- Add ingress for argocd during initialization by -set
+
+-  We should pass plaftform repo credentials if it private as well to argocd t
 - Split AppSet of MLProject from root application.(review after testing)
-- Why aws s3 secret have different names(in mlflow aws-s3-secret , in kserve aws-s3-access)
 - User should be able to use dockerhub credentials to pull required images
 - Define rules of enviroment variables by project. Pipelines should use common env variables like url and credentials to mlflow.
 - Review additional featuresz of DVS

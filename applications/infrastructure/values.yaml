@@ -10,11 +10,6 @@ git:
   repoURL: https://github.com/NazarSenchuk/ml-platform.git
   targetRevision: main
 
-projects:
-  repoURL: "" # Defaults to git.repoURL
-  targetRevision: "" # Defaults to git.targetRevision
-  path: projects
-
 components:
   secretGenerator:
     enabled: true

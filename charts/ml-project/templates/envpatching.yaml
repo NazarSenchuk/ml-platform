@@ -1,0 +1,52 @@
+{{- $policy := printf "inject-training-env.%s" .Release.Namespace -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: {{ $policy }}
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: IfNeeded
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  variables:
+    - name: source
+      expression: 'Object.spec.containers.envFrom{configMapRef: Object.spec.containers.envFrom.configMapRef{name: "training-env"}}'
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >
+          object.spec.containers
+          .filter(c,
+            !has(c.envFrom) ||
+            !c.envFrom.exists(e,
+              (!has(e.prefix) || e.prefix == "") &&
+              has(e.configMapRef) &&
+              e.configMapRef.name == "training-env"
+            )
+          )
+          .map(c, JSONPatch{
+            op: "add",
+            path: "/spec/containers/" +
+              string(object.spec.containers.map(x, x.name).indexOf(c.name)) +
+              (has(c.envFrom) ? "/envFrom/0" : "/envFrom"),
+            value: has(c.envFrom) ? dyn(variables.source) : dyn([variables.source])
+          })
+
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: {{ $policy }}
+spec:
+  policyName: {{ $policy }}
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace | quote }}
+    objectSelector:
+      matchLabels:
+        pipelines.kubeflow.org/v2_component: "true"

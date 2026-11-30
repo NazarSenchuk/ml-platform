@@ -44,7 +44,7 @@ for value_name in PLATFORM_STORAGE_CLASS PLATFORM_DOMAIN_NAME PLATFORM_INGRESS_C
   fi
 done
 
-for command in helm kubectl python3; do
+for command in helm kubectl envsubst; do
   command -v "$command" >/dev/null || { echo "Missing required command: $command" >&2; exit 1; }
 done
 
@@ -76,31 +76,35 @@ trap 'rm -f "$S3_CREDENTIALS_FILE"' EXIT
 printf 'AWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\n' \
   "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" > "$S3_CREDENTIALS_FILE"
 
-manifest="$ROOT_DIR/bootstrap/root-application.yaml"
+root_manifest="$ROOT_DIR/bootstrap/root-application.yaml"
+projects_manifest="$ROOT_DIR/bootstrap/projects-appset.yaml"
+PROJECTS_FILE_PATTERN="${PROJECTS_PATH%/}/*/project.yaml"
+manifest_keys+=(PROJECTS_FILE_PATTERN)
+
 step() {
   stage=$1
   printf '%s...\n' "$stage"
 }
 exec 3>&2
 trap 'printf "Bootstrap failed during step: %s (exit %s).\n" "$stage" "$?" >&3' ERR
-step "Generate root application"
-export "${manifest_keys[@]}"
-python3 - "$manifest" "${manifest_keys[@]}" <<'PYTHON'
-import json
-import os
-from pathlib import Path
-from string import Template
-import sys
-from tempfile import NamedTemporaryFile
-
-output = Path(sys.argv[1])
-template = Template(Path(str(output) + ".tmpl").read_text())
-values = {key: json.dumps(os.environ[key]) for key in sys.argv[2:]}
-rendered = template.substitute(values)
-with NamedTemporaryFile(mode="w", dir=output.parent, delete=False) as tmp:
-    tmp.write(rendered)
-os.replace(tmp.name, output)
-PYTHON
+step "Generate bootstrap manifests"
+(
+  # envsubst copies values literally into the templates' single-quoted YAML strings.
+  for key in "${manifest_keys[@]}"; do
+    value=${!key}
+    if [[ $value == *$'\n'* || $value == *$'\r'* ]]; then
+      echo "$key must be a single line." >&2
+      exit 1
+    fi
+    export "$key=${value//\'/\'\'}"
+  done
+  for manifest in "$root_manifest" "$projects_manifest"; do
+    tmp=$(mktemp "${manifest}.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    envsubst < "${manifest}.tmpl" > "$tmp"
+    mv -- "$tmp" "$manifest"
+  done
+)
 
 step "Install Argo CD"
 {
@@ -108,7 +112,11 @@ step "Install Argo CD"
   helm repo update
   helm upgrade --install argocd argo/argo-cd \
     --namespace "$ARGOCD_NAMESPACE" --create-namespace \
-    --set configs.params.server.insecure=true
+    --set-string "global.domain=argocd.${PLATFORM_DOMAIN_NAME}" \
+    --set server.ingress.enabled=true \
+    --set-string "server.ingress.ingressClassName=${PLATFORM_INGRESS_CLASS_NAME}" \
+    --set server.ingress.tls=true \
+    --set 'configs.params.server\.insecure=true'
 } >/dev/null 2>&1
 step "Wait for Argo CD"
 kubectl rollout status deployment/argocd-server -n "$ARGOCD_NAMESPACE" --timeout=5m >/dev/null 2>&1
@@ -126,11 +134,11 @@ step "Configure S3 credentials for MLflow and KServe"
   # KServe workloads in the kserve namespace use this secret via their service account.
   kubectl create namespace kserve --dry-run=client -o yaml | \
     kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
-  kubectl create secret generic aws-s3-access --namespace kserve --type=Opaque \
+  kubectl create secret generic aws-s3-secret --namespace kserve --type=Opaque \
     --from-env-file="$S3_CREDENTIALS_FILE" --dry-run=client -o yaml | \
     kubectl apply --server-side --field-manager=ml-platform-bootstrap -f -
 } >/dev/null 2>&1
 
-step "Apply root application"
-kubectl apply -f "$manifest" >/dev/null 2>&1
-echo "Bootstrap complete. Argo CD is reconciling ml-platform ($PLATFORM_MODE mode). Manifest: $manifest"
+step "Apply root application and projects ApplicationSet"
+kubectl apply -f "$root_manifest" -f "$projects_manifest" >/dev/null
+echo "Bootstrap complete. Argo CD is reconciling ml-platform ($PLATFORM_MODE mode) and ml-projects."
