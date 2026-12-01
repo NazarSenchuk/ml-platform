@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.0.4 (2026-12-01)
+
+### Bug Fixes
+
+- Fix workflows
+  ([`4e978c7`](https://github.com/NazarSenchuk/ml-platform/commit/4e978c7fd27a5b0ef1e1732e09fc5b859af98dc6))
+
+
 ## v1.0.3 (2026-12-01)
 
 ### Bug Fixes
