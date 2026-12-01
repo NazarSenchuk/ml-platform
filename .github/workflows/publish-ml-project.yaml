@@ -33,6 +33,7 @@ jobs:
           version=$(helm show chart charts/ml-project | awk '/^version:/ {print $2}')
           if [[ "$version" != "${RELEASE_VERSION:-${GITHUB_REF_NAME#ml-project-v}}" ]]; then
             echo "The release version must match the chart version ($version)." >&2
+            echo $RELEASE_VERSION
             exit 1
           fi
           echo "CHART_REPOSITORY=oci://ghcr.io/${GITHUB_REPOSITORY,,}/charts" >> "$GITHUB_ENV"
