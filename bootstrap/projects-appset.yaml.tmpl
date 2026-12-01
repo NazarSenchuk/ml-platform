@@ -1,0 +1,45 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: ml-projects
+  namespace: '${ARGOCD_NAMESPACE}'
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+  generators:
+    - git:
+        repoURL: '${PROJECTS_REPO_URL}'
+        revision: '${PROJECTS_REVISION}'
+        files:
+          - path: '${PROJECTS_FILE_PATTERN}'
+  template:
+    metadata:
+      name: '{{ .metadata.name }}-pipeline'
+      labels:
+        ml-platform.io/project: '{{ .metadata.name }}'
+        ml-platform.io/owner: '{{ .metadata.owner }}'
+    spec:
+      project: ml-platform
+      source:
+        repoURL: '${PROJECTS_REPO_URL}'
+        targetRevision: '${PROJECTS_REVISION}'
+        path: '{{ .path.path }}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: 'ml-{{ .metadata.owner }}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+  templatePatch: |
+    {{- if hasKey . "ml-project" }}
+    spec:
+      source:
+        helm:
+          releaseName: {{ .metadata.name | trunc 53 | trimSuffix "-" | toJson }}
+          valueFiles:
+            - project.yaml
+    {{- end }}

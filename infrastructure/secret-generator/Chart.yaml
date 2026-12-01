@@ -1,0 +1,10 @@
+apiVersion: v2
+name: secret-generator
+description: Mittwald Kubernetes Secret Generator for ML platform credentials
+type: application
+version: 0.1.0
+appVersion: "v3.5.0"
+dependencies:
+  - name: kubernetes-secret-generator
+    version: "3.4.1"
+    repository: https://helm.mittwald.de

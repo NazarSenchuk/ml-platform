@@ -1,0 +1,42 @@
+name: Publish ml-project Helm chart
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Platform release version to publish
+        type: string
+        required: true
+  push:
+    tags:
+      - 'ml-project-v*'
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version && format('refs/tags/v{0}', inputs.version) || github.ref }}
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.22.1
+      - name: Configure Git
+        run: |
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
+      - uses: helm/chart-releaser-action@main
+        env:
+          CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+        with:
+          charts: charts/ml-project
+          
+      - name: Tag the published chart
+        if: inputs.version != ''
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: git push origin "HEAD:refs/tags/ml-project-v$RELEASE_VERSION"

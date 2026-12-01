@@ -1,0 +1,13 @@
+apiVersion: v2
+name: kserve
+description: ML platform KServe integration boundary
+type: application
+version: 0.1.0
+appVersion: "v1"
+dependencies:
+  - name: kserve-crd
+    version: "v0.20.0"
+    repository: "oci://ghcr.io/kserve/charts"
+  - name: kserve-resources
+    version: "v0.20.0"
+    repository: "oci://ghcr.io/kserve/charts"

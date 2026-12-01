@@ -1,0 +1,30 @@
+# Controls the resource profile selected by every Helm-managed component.
+mode: minimal
+
+storageClass: g2 #StorageClass that will be used for all platform statefullSets
+domainName: example.com #*.ingressName  will be used for components access  for example: mlflow.ingressName
+ingressClassName: traefik # ingress class Name that will be used for components ingresses
+bucketName: bucket #Name of bucket that will be used for mlflow
+
+git:
+  repoURL: https://github.com/NazarSenchuk/ml-platform.git
+  targetRevision: main
+
+components:
+  secretGenerator:
+    enabled: true
+  certManager:
+    enabled: true
+  mlflow:
+    enabled: true
+    # Extra hostnames MLflow accepts in addition to its ingress hostname.
+    serverAllowedHosts: [] # e.g. ["dashboard.example.com"]
+    # Extra browser origins allowed to make cross-origin requests to MLflow.
+    corsAllowedOrigins: [] # e.g. ["https://dashboard.example.com"]
+  postgresql:
+    # Enable after infrastructure/postgresql is introduced as a Helm chart.
+    enabled: false
+  kserve:
+    enabled: true
+  kubeflow:
+    enabled: true

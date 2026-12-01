@@ -1,0 +1,13 @@
+{{- $project := default .Release.Name .Values.name -}}
+{{- $env := .Values.training.env | default dict -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: training-env
+data:
+  URL: {{ dig "URL" "ml-platform-mlflow.mlflow.svc" $env | quote }}
+  MLFLOW_TRACKING_URI: {{ dig "MLFLOW_TRACKING_URI" "http://ml-platform-mlflow.mlflow.svc" $env | quote }}
+  MLFLOW_EXPERIMENT_NAME: {{ dig "MLFLOW_EXPERIMENT_NAME" $project $env | quote }}
+  {{- range $key, $value := omit $env "URL" "MLFLOW_TRACKING_URI" "MLFLOW_EXPERIMENT_NAME" }}
+  {{ $key | quote }}: {{ $value | toString | quote }}
+  {{- end }}
