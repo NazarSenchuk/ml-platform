@@ -4,14 +4,11 @@ Install Argo CD, MLflow, KServe, and Kubeflow Pipelines on your Kubernetes clust
 
 ## Install
 
-You need Bash, Helm, kubectl, `envsubst` (GNU gettext), and access to an S3 bucket. Point kubectl at the target cluster with an account that can install cluster resources. Download the bootstrap files:
+You need Bash, Helm, kubectl, `envsubst` (GNU gettext), and access to an S3 bucket. Point kubectl at the target cluster with an account that can install cluster resources. Download the bootstrap scripts and templates, including `init-project.sh`:
 
 ```sh
-base=https://raw.githubusercontent.com/NazarSenchuk/ml-platform/main/bootstrap
-mkdir -p bootstrap
-curl -fsSL "$base/install.sh" -o bootstrap/install.sh
-curl -fsSL "$base/root-application.yaml.tmpl" -o bootstrap/root-application.yaml.tmpl
-curl -fsSL "$base/projects-appset.yaml.tmpl" -o bootstrap/projects-appset.yaml.tmpl
+curl -fsSL https://github.com/NazarSenchuk/ml-platform/archive/refs/heads/main.tar.gz |
+  tar -xz --strip-components=1 ml-platform-main/bootstrap
 ```
 
 Run `bash bootstrap/install.sh`. Press Enter to accept a displayed default or enter your own value. The installer prompts for the revisions, projects repository and path, Argo CD namespace, platform mode, storage class, domain, ingress class, bucket, and S3 credentials.
@@ -28,7 +25,7 @@ Check sync and health with `kubectl -n argocd get applications`.
 
 ## Add a pipeline
 
-From your projects repository, run the init script from a checkout of `ml-platform`:
+From your projects repository, run the downloaded init script. Replace `/path/to/ml-platform` with the directory where you extracted the bootstrap files:
 
 ```sh
 /path/to/ml-platform/bootstrap/init-project.sh churn analytics ./training/pipeline.py
@@ -38,14 +35,20 @@ The script moves the supplied Python file to `projects/churn/pipeline.py` and cr
 
 ```text
 projects/churn/
-├── Chart.yaml                        # Declares the ml-project dependency
-├── charts/ml-project/                # Dependency from the platform checkout
+├── Chart.yaml                        # Pins the published ml-project dependency
 ├── project.yaml                      # Project metadata and Helm values
 ├── pipeline.py
 └── templates/compiled-pipeline.yaml  # Includes the compiled pipeline verbatim
 ```
 
-Commit the entire directory. For a separate projects repository, install or update
+By default, the script resolves the latest stable `ml-project` release from
+`oci://ghcr.io/nazarsenchuk/ml-platform/charts` and writes its exact version to
+`Chart.yaml`. Set `ML_PROJECT_CHART_VERSION` to pin a specific release or
+`ML_PROJECT_CHART_REPOSITORY` to use a different OCI repository. Argo CD fetches
+the dependency during rendering. For local rendering, run
+`helm dependency build projects/churn` first.
+
+Commit the scaffolded files. For a separate projects repository, install or update
 [the compile workflow](.github/workflows/compile-projects.yaml) in its `.github/workflows/` directory.
 The workflow runs
 `python pipeline.py --output pipeline.yaml` from the project directory and commits the
@@ -54,6 +57,22 @@ result. The script must produce Kubernetes manifests, such as Kubeflow `Pipeline
 that file for values, and syncs the chart into `ml-<owner>`.
 
 Set `PROJECTS_PATH` or `PROJECTS_REVISION` during installation to use a different directory or branch (defaults: `projects` and `main` when using the default platform revision).
+
+### Publish the shared chart
+
+Set the chart version in `charts/ml-project/Chart.yaml`, commit it, and push a
+matching tag. For version `0.1.0`:
+
+```sh
+git tag ml-project-v0.1.0
+git push origin ml-project-v0.1.0
+```
+
+The [publish workflow](.github/workflows/publish-ml-project.yaml) validates the
+chart and tag, then uses `helm/chart-releaser-action@main` to package the chart
+and publish it to GHCR.
+After the first release, set the package visibility to public for anonymous
+Helm and Argo CD pulls, or configure both clients with GHCR read credentials.
 
 ### Training environment
 

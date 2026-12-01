@@ -26,15 +26,16 @@ fi
 
 root=${PROJECTS_PATH:-projects}
 project="$root/$name"
-platform_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-chart="$platform_dir/charts/ml-project"
-chart_version=$(awk '$1 == "version:" {print $2}' "$chart/Chart.yaml")
+chart_repo=${ML_PROJECT_CHART_REPOSITORY:-oci://ghcr.io/nazarsenchuk/ml-platform/charts}
+chart_version=${ML_PROJECT_CHART_VERSION:-}
+if [[ -z $chart_version ]]; then
+  chart_version=$(helm show chart "$chart_repo/ml-project" | awk '/^version:/ {print $2}')
+fi
 mkdir -p -- "$root"
 # Reserve the directory before writing any files.
 mkdir -- "$project"
 trap 'rm -rf -- "$project"' EXIT
-mkdir -- "$project/charts" "$project/templates"
-cp -R -- "$chart" "$project/charts/ml-project"
+mkdir -- "$project/templates"
 cat > "$project/Chart.yaml" <<EOF
 apiVersion: v2
 name: "$name"
@@ -42,6 +43,7 @@ version: 0.1.0
 dependencies:
   - name: ml-project
     version: "$chart_version"
+    repository: "$chart_repo"
 EOF
 
 cat > "$project/project.yaml" <<EOF
