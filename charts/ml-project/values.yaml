@@ -4,7 +4,7 @@ dockerPullSecret: image-pull-secret
 pipeline:
   entrypoint: 
 training:
-    # Additional environment variables and overrides for the MLflow defaults.
+    # Additional  environment variables and overrides for the MLflow defaults.
     env: {}
     resources:
         cpu: "2"
