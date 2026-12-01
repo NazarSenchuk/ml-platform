@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.0.6 (2026-12-01)
+
+### Bug Fixes
+
+- Tuning workflows
+  ([`a99c366`](https://github.com/NazarSenchuk/ml-platform/commit/a99c3667e3c14e2f195ad1a516e4a44a8adb7d24))
+
+
 ## v1.0.5 (2026-12-01)
 
 ### Bug Fixes
