@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.0.3 (2026-12-01)
+
+### Bug Fixes
+
+- Trigerring tagging to publish chart
+  ([`3dfad32`](https://github.com/NazarSenchuk/ml-platform/commit/3dfad3222cd30050eee404da0ebe338b2877c97c))
+
+
 ## v1.0.2 (2026-12-01)
 
 ### Bug Fixes
