@@ -1,0 +1,14 @@
+apiVersion: v1
+entries:
+  ml-project:
+  - apiVersion: v2
+    appVersion: 1.0.6
+    created: "2026-12-01T18:54:05.729271442Z"
+    description: A Helm chart for Kubernetes ML Project
+    digest: 6b17d8a32c9043e1aaaf5dba1550f7ee523abc6522dc8dc38e655bb2e315b2fd
+    name: ml-project
+    type: application
+    urls:
+    - https://github.com/NazarSenchuk/ml-platform/releases/download/ml-project-0.1.0/ml-project-0.1.0.tgz
+    version: 0.1.0
+generated: "2026-12-01T18:54:05.729283855Z"
