@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.0.5 (2026-12-01)
+
+### Bug Fixes
+
+- Triggering publishing of chart
+  ([`141a54a`](https://github.com/NazarSenchuk/ml-platform/commit/141a54a4bc8fef05f21e62c384430c413365ff91))
+
+
 ## v1.0.4 (2026-12-01)
 
 ### Bug Fixes
