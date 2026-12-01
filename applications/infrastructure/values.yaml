@@ -17,6 +17,10 @@ components:
     enabled: true
   mlflow:
     enabled: true
+    # Extra hostnames MLflow accepts in addition to its ingress hostname.
+    serverAllowedHosts: [] # e.g. ["dashboard.example.com"]
+    # Extra browser origins allowed to make cross-origin requests to MLflow.
+    corsAllowedOrigins: [] # e.g. ["https://dashboard.example.com"]
   postgresql:
     # Enable after infrastructure/postgresql is introduced as a Helm chart.
     enabled: false

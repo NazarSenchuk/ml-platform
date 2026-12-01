@@ -18,6 +18,12 @@ spec:
         - values.{{ .Values.mode }}.yaml
       valuesObject:
         mlflow:
+          {{- with .Values.components.mlflow.serverAllowedHosts }}
+          serverAllowedHosts: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.components.mlflow.corsAllowedOrigins }}
+          corsAllowedOrigins: {{- toYaml . | nindent 12 }}
+          {{- end }}
           artifactRoot:
             s3:
               bucket: {{.Values.bucketName}}

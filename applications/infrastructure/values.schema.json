@@ -22,7 +22,13 @@
       "properties": {
         "secretGenerator": {"$ref": "#/definitions/component"},
         "certManager": {"$ref": "#/definitions/component"},
-        "mlflow": {"$ref": "#/definitions/component"},
+        "mlflow": {
+          "allOf": [{"$ref": "#/definitions/component"}],
+          "properties": {
+            "serverAllowedHosts": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "corsAllowedOrigins": {"type": "array", "items": {"type": "string", "minLength": 1}}
+          }
+        },
         "postgresql": {"$ref": "#/definitions/component"},
         "kserve": {"$ref": "#/definitions/component"},
         "kubeflow": {"$ref": "#/definitions/component"}
