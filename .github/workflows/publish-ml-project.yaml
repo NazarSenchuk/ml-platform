@@ -26,12 +26,11 @@ jobs:
         with:
           version: v3.22.1
       - uses: helm/chart-releaser-action@main
+        env:
+          CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
         with:
           charts: charts/ml-project
-          skip_release: true
-          oci_registry_url: ${{ env.CHART_REPOSITORY }}
-          oci_username: ${{ github.actor }}
-          oci_password: ${{ secrets.GITHUB_TOKEN }}
+          
       - name: Tag the published chart
         if: inputs.version != ''
         env:
