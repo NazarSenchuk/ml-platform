@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.0.1 (2026-12-01)
+
+### Bug Fixes
+
+- Validation of tagging
+  ([`6580b68`](https://github.com/NazarSenchuk/ml-platform/commit/6580b6835bde86b560bf5e64f60ae148514c7447))
+
+
 ## v1.0.0 (2026-12-01)
 
 ### Bug Fixes
