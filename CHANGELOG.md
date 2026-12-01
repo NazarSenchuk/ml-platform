@@ -2,6 +2,17 @@
 
 <!-- version list -->
 
+## v1.0.2 (2026-12-01)
+
+### Bug Fixes
+
+- Trigerring tagging to publish chart
+  ([`fd19bd0`](https://github.com/NazarSenchuk/ml-platform/commit/fd19bd04043a0a6a6b00b03190ff2a6b4030958a))
+
+- Tuning chart publishing workflow
+  ([`1252e01`](https://github.com/NazarSenchuk/ml-platform/commit/1252e0134490843d420e3732539e37e689e82496))
+
+
 ## v1.0.1 (2026-12-01)
 
 ### Bug Fixes
