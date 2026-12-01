@@ -22,7 +22,25 @@ input() {
 }
 
 input REVISION "Platform revision" main
-input PROJECTS_REPO_URL "Projects repository URL" "$REPO_URL"
+input PROJECTS_REPO_URL "Projects repository URL (use its SSH clone URL for a deploy key)" "$REPO_URL"
+GITOPS_SSH_KEY_PATH=${GITOPS_SSH_KEY_PATH:-}
+if [[ -z $GITOPS_SSH_KEY_PATH && -t 0 ]]; then
+  read -r -p "Path to the projects repository SSH private key (Enter to skip): " GITOPS_SSH_KEY_PATH
+fi
+if [[ -n $GITOPS_SSH_KEY_PATH ]]; then
+  # Accept ssh:// URLs and Git's SCP-style host:path syntax.
+  if [[ $PROJECTS_REPO_URL != ssh://* && ( $PROJECTS_REPO_URL == *://* || ! $PROJECTS_REPO_URL =~ ^[^/:]+:.+ ) ]]; then
+    echo "Set PROJECTS_REPO_URL to the SSH clone URL when using a private key." >&2
+    exit 1
+  fi
+  if [[ $GITOPS_SSH_KEY_PATH == "~/"* ]]; then
+    GITOPS_SSH_KEY_PATH="$HOME/${GITOPS_SSH_KEY_PATH:2}"
+  fi
+  if [[ ! -f $GITOPS_SSH_KEY_PATH || ! -r $GITOPS_SSH_KEY_PATH || ! -s $GITOPS_SSH_KEY_PATH ]]; then
+    echo "The projects repository SSH private key must be a readable, nonempty file." >&2
+    exit 1
+  fi
+fi
 input PROJECTS_REVISION "Projects revision" "$REVISION"
 input PROJECTS_PATH "Projects directory" projects
 input ARGOCD_NAMESPACE "Argo CD namespace" argocd
@@ -120,6 +138,15 @@ step "Install Argo CD"
 } >/dev/null 2>&1
 step "Wait for Argo CD"
 kubectl rollout status deployment/argocd-server -n "$ARGOCD_NAMESPACE" --timeout=5m >/dev/null 2>&1
+
+if [[ -n $GITOPS_SSH_KEY_PATH ]]; then
+  step "Configure Argo CD access to the projects repository"
+  kubectl create secret generic ml-platform-projects-repo --namespace "$ARGOCD_NAMESPACE" \
+    --from-literal=type=git --from-literal="url=$PROJECTS_REPO_URL" \
+    --from-file="sshPrivateKey=$GITOPS_SSH_KEY_PATH" --dry-run=client -o yaml | \
+    kubectl label --local -f - argocd.argoproj.io/secret-type=repository -o yaml | \
+    kubectl apply --server-side --field-manager=ml-platform-bootstrap -f - >/dev/null 2>&1
+fi
 
 step "Configure S3 credentials for MLflow and KServe"
 {

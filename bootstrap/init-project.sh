@@ -26,14 +26,37 @@ fi
 
 root=${PROJECTS_PATH:-projects}
 project="$root/$name"
+platform_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+chart="$platform_dir/charts/ml-project"
+chart_version=$(awk '$1 == "version:" {print $2}' "$chart/Chart.yaml")
 mkdir -p -- "$root"
 # Reserve the directory before writing any files.
 mkdir -- "$project"
+trap 'rm -rf -- "$project"' EXIT
+mkdir -- "$project/charts" "$project/templates"
+cp -R -- "$chart" "$project/charts/ml-project"
+cat > "$project/Chart.yaml" <<EOF
+apiVersion: v2
+name: "$name"
+version: 0.1.0
+dependencies:
+  - name: ml-project
+    version: "$chart_version"
+EOF
+
 cat > "$project/project.yaml" <<EOF
 metadata:
   name: "$name"
   owner: "$owner"
+
+ml-project:
+  name: "$name"
 EOF
 
-cp -- "$pipeline" "$project/pipeline.py"
-echo "Created $project. Commit project.yaml and pipeline.py."
+cat > "$project/templates/compiled-pipeline.yaml" <<'EOF'
+{{ .Files.Get "pipeline.yaml" }}
+EOF
+
+mv -- "$pipeline" "$project/pipeline.py"
+trap - EXIT
+echo "Created $project. Commit the entire project directory."

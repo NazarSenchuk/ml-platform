@@ -34,3 +34,12 @@ spec:
           selfHeal: true
         syncOptions:
           - CreateNamespace=true
+  templatePatch: |
+    {{- if hasKey . "ml-project" }}
+    spec:
+      source:
+        helm:
+          releaseName: {{ .metadata.name | trunc 53 | trimSuffix "-" | toJson }}
+          valueFiles:
+            - project.yaml
+    {{- end }}

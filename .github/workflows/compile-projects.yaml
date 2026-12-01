@@ -40,16 +40,20 @@ jobs:
           printf '%s\0' "${descriptors[@]}" | xargs -0 -n1 -P "$(nproc)" bash -ec '
             cd "$(dirname "$1")"
             echo "Compiling ${PWD##*/}"
-            mkdir -p templates
-            python pipeline.py --output templates/pipeline.yaml
+            if [[ -f templates/compiled-pipeline.yaml ]]; then
+              python pipeline.py --output pipeline.yaml
+            else
+              mkdir -p templates
+              python pipeline.py --output templates/pipeline.yaml
+            fi
           ' _
 
       - name: Commit generated manifests
         shell: bash
         run: |
           shopt -s nullglob
-          for descriptor in projects/*/project.yaml; do
-            git add -- "${descriptor%/project.yaml}/templates/pipeline.yaml"
+          for manifest in projects/*/pipeline.yaml projects/*/templates/pipeline.yaml; do
+            git add -- "$manifest"
           done
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
