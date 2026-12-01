@@ -1,6 +1,0 @@
-kubernetes-secret-generator:
-  # Limit generated-Secret reconciliation to the MLflow workload namespace.
-  watchNamespace: mlflow
-  rbac:
-    create: true
-    clusterRole: true

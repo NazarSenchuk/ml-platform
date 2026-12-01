@@ -1,6 +1,0 @@
-apiVersion: v2
-name: ml-platform
-description: Argo CD App-of-Apps chart for shared ML platform infrastructure
-type: application
-version: 1.0.3
-appVersion: "v1"
