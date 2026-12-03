@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.2.1 (2026-12-03)
+
+### Bug Fixes
+
+- Adding annotations for cluster policy
+  ([`12c6ee5`](https://github.com/NazarSenchuk/ml-platform/commit/12c6ee5581e85aa05a77e9cd1b8ab676db0d21c4))
+
+
 ## v1.2.0 (2026-12-03)
 
 ### Features
