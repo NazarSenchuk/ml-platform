@@ -1,0 +1,50 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: inject-default-configmap-envs
+  annotations:
+    pod-policies.kyverno.io/autogen-controllers: "none"
+spec:
+  background: false
+  rules:
+    - name: inject-training-env
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              operations: [CREATE]
+              namespaces:
+                - "ml-*"
+              selector:
+                matchLabels:
+                  pipelines.kubeflow.org/v2_component: "true"
+      mutate:
+        foreach:
+          - list: request.object.spec.containers
+            preconditions:
+              all:
+                - key: '{{ "{{ length(element.envFrom || `[]`) }}" }}'
+                  operator: Equals
+                  value: 0
+            patchesJson6902: |-
+              - op: add
+                path: /spec/containers/{{ "{{elementIndex}}" }}/envFrom
+                value:
+                  - configMapRef:
+                      name: training-env
+          - list: request.object.spec.containers
+            preconditions:
+              all:
+                - key: '{{ "{{ length(element.envFrom || `[]`) }}" }}'
+                  operator: GreaterThan
+                  value: 0
+                - key: >-
+                    {{ "{{ length((element.envFrom || `[]`)[?configMapRef.name == 'training-env' && (prefix || '') == '']) }}" }}
+                  operator: Equals
+                  value: 0
+            patchesJson6902: |-
+              - op: add
+                path: /spec/containers/{{ "{{elementIndex}}" }}/envFrom/0
+                value:
+                  configMapRef:
+                    name: training-env

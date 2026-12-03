@@ -1,0 +1,28 @@
+{{- if .Values.components.kserve.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ml-platform-kyverno
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: ml-platform
+  source:
+    repoURL: {{ .Values.git.repoURL | quote }}
+    targetRevision: {{ .Values.git.targetRevision | quote }}
+    path: infrastructure/kyverno
+    helm:
+      valueFiles:
+        - values.default.yaml
+        - values.{{ .Values.mode }}.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: 
+      - CreateNamespace=true
+      - ServerSideApply=true
+    
+{{- end }}
