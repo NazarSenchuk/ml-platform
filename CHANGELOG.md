@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.2.2 (2026-12-03)
+
+### Bug Fixes
+
+- Changing Policy to MutationPolicy
+  ([`71f97f7`](https://github.com/NazarSenchuk/ml-platform/commit/71f97f79f699a841577f5c209995b057cc857717))
+
+
 ## v1.2.1 (2026-12-03)
 
 ### Bug Fixes
