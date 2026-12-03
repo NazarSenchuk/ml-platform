@@ -3,6 +3,8 @@ kind: ClusterPolicy
 metadata:
   name: inject-default-configmap-envs
   annotations:
+    argocd.argoproj.io/sync-wave: "10"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,ServerSideApply=true
     pod-policies.kyverno.io/autogen-controllers: "none"
 spec:
   background: false
