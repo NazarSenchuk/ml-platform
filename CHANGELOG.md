@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v1.1.0 (2026-12-03)
+
+### Features
+
+- Enabling proxy for mlflow , implementing of access to s3 in kserve inferences, updating
+  init-project script
+  ([`8d397a3`](https://github.com/NazarSenchuk/ml-platform/commit/8d397a3c5c99471e93b93aad140a79fb5f75e6c9))
+
+
 ## v1.0.7 (2026-12-03)
 
 ### Bug Fixes
