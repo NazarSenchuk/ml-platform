@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.0.7 (2026-12-03)
+
+### Bug Fixes
+
+- Changing logic of releasing chart , improve init project script scaffolding
+  ([`29b9b6e`](https://github.com/NazarSenchuk/ml-platform/commit/29b9b6ea751a41776916ba4c6dcd4dcb65b80eff))
+
+
 ## v1.0.6 (2026-12-01)
 
 ### Bug Fixes
