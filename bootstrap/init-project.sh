@@ -26,11 +26,65 @@ fi
 
 root=${PROJECTS_PATH:-projects}
 project="$root/$name"
-chart_repo=${ML_PROJECT_CHART_REPOSITORY:-oci://ghcr.io/nazarsenchuk/ml-platform/charts}
-chart_version=${ML_PROJECT_CHART_VERSION:-}
-if [[ -z $chart_version ]]; then
-  chart_version=$(helm show chart "$chart_repo/ml-project" | awk '/^version:/ {print $2}')
+chart_repo=${ML_PROJECT_CHART_REPOSITORY:-https://nazarsenchuk.github.io/helm-charts}
+chart=(ml-project --repo "$chart_repo")
+if [[ $chart_repo == oci://* ]]; then
+  chart=("${chart_repo%/}/ml-project")
 fi
+chart_version=${ML_PROJECT_CHART_VERSION:-$(helm show chart "${chart[@]}" | awk '/^version:/ {print $2}')}
+
+# Environment overrides also allow unattended project initialization.
+prompt() {
+  local key=$1 label=$2 default=$3 answer=''
+  if [[ -z ${!key:-} ]]; then
+    if [[ -t 0 ]]; then IFS= read -r -p "$label: " answer; fi
+    printf -v "$key" '%s' "${answer:-$default}"
+  fi
+  if [[ ${!key} == *[[:cntrl:]]* ]]; then
+    echo "$key must be a single line without control characters." >&2
+    exit 2
+  fi
+}
+
+namespace="ml-$owner"
+prompt ML_PROJECT_RUNTIME 'KServe runtime [mlserver]' mlserver
+prompt ML_PROJECT_FRAMEWORK 'Model framework [sklearn]' sklearn
+prompt ML_PROJECT_MODEL_URI 'Model storage URI (e.g. s3://bucket/model, Enter to defer serving)' ''
+prompt ML_PROJECT_SERVICE_ACCOUNT 'Serving service account [s3-model-reader]' s3-model-reader
+prompt ML_PROJECT_DOCKER_CONFIG "Docker config.json path to create/update $namespace/image-pull-secret (Enter for public images)" ''
+
+pull_secret=''
+if [[ -n $ML_PROJECT_DOCKER_CONFIG ]]; then
+  if [[ $ML_PROJECT_DOCKER_CONFIG == '~/'* ]]; then
+    ML_PROJECT_DOCKER_CONFIG="$HOME/${ML_PROJECT_DOCKER_CONFIG:2}"
+  fi
+  if [[ ! -f $ML_PROJECT_DOCKER_CONFIG || ! -r $ML_PROJECT_DOCKER_CONFIG ]]; then
+    echo 'Supply a readable Docker config.json file for the private registry.' >&2
+    exit 2
+  fi
+  command -v jq >/dev/null || { echo 'Private registry setup requires jq.' >&2; exit 1; }
+  if ! jq -es 'def filled: type == "string" and length > 0;
+      length == 1 and (.[0].auths | type == "object" and
+        any(.[]; (.auth | filled) or ((.username | filled) and (.password | filled))))' \
+      "$ML_PROJECT_DOCKER_CONFIG" >/dev/null 2>&1; then
+    echo 'Supply Docker config.json with inline registry credentials under auths. Kubernetes cannot use a local Docker credential helper.' >&2
+    exit 2
+  fi
+  pull_secret=image-pull-secret
+fi
+
+if [[ -t 0 && -z ${ML_PROJECT_TRAINING_ENV+x} ]]; then
+  echo 'Training environment variables are stored in Git and a ConfigMap. Enter non-secret KEY=VALUE pairs.'
+  while IFS= read -r -p 'Training variable (Enter to finish): ' entry && [[ -n $entry ]]; do
+    ML_PROJECT_TRAINING_ENV+="$entry"$'\n'
+  done
+fi
+
+# Quote YAML strings so values such as "false", "#tag", and apostrophes survive Helm parsing.
+yaml_string() {
+  printf "'%s'" "${1//\'/\'\'}"
+}
+
 mkdir -p -- "$root"
 # Reserve the directory before writing any files.
 mkdir -- "$project"
@@ -53,11 +107,51 @@ metadata:
 
 ml-project:
   name: "$name"
+  dockerPullSecret: $(yaml_string "$pull_secret")
+  serving:
+    runtime: $(yaml_string "$ML_PROJECT_RUNTIME")
+    framework: $(yaml_string "$ML_PROJECT_FRAMEWORK")
+    serviceAccountName: $(yaml_string "$ML_PROJECT_SERVICE_ACCOUNT")
 EOF
+if [[ -n $ML_PROJECT_MODEL_URI ]]; then
+  printf '    model:\n      storageUri: %s\n' "$(yaml_string "$ML_PROJECT_MODEL_URI")" >> "$project/project.yaml"
+fi
+
+if [[ -n ${ML_PROJECT_TRAINING_ENV:-} ]]; then
+  {
+    env_keys=' '
+    printf '  training:\n    env:\n'
+    while IFS= read -r entry; do
+      [[ -n $entry ]] || continue
+      if [[ ! $entry =~ ^[A-Za-z_][A-Za-z0-9_]*= || $entry == *[[:cntrl:]]* ]]; then
+        echo 'Each training variable must be a KEY=VALUE pair, for example NUM_WORKERS=4.' >&2
+        exit 2
+      fi
+      key=${entry%%=*}
+      if [[ $env_keys == *" $key "* ]]; then
+        echo "Duplicate training variable: $key" >&2
+        exit 2
+      fi
+      env_keys+="$key "
+      printf '      %s: %s\n' "$(yaml_string "$key")" "$(yaml_string "${entry#*=}")"
+    done <<< "$ML_PROJECT_TRAINING_ENV"
+  } >> "$project/project.yaml"
+fi
 
 cat > "$project/templates/compiled-pipeline.yaml" <<'EOF'
 {{ .Files.Get "pipeline.yaml" }}
 EOF
+
+if [[ -n $pull_secret ]]; then
+  kubectl create namespace "$namespace" --dry-run=client -o yaml |
+    kubectl apply --server-side --field-manager=ml-project-init -f -
+  kubectl create secret docker-registry "$pull_secret" --namespace "$namespace" \
+    --from-file=".dockerconfigjson=$ML_PROJECT_DOCKER_CONFIG" --dry-run=client -o yaml |
+    kubectl apply --server-side --field-manager=ml-project-init -f - 2>/dev/null || {
+      echo "Could not apply $namespace/$pull_secret. Check the active kubectl context and Secret write permissions." >&2
+      exit 1
+    }
+fi
 
 mv -- "$pipeline" "$project/pipeline.py"
 trap - EXIT

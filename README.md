@@ -31,6 +31,19 @@ From your projects repository, run the downloaded init script. Replace `/path/to
 /path/to/ml-platform/bootstrap/init-project.sh churn analytics ./training/pipeline.py
 ```
 
+In a terminal, the CLI prompts for the KServe runtime, model framework, model storage URI, and serving service account. Press Enter to use `mlserver`, `sklearn`, and `s3-model-reader`. Supply a URI such as `s3://my-bucket/churn/1` to create an InferenceService, or leave the URI empty until a model is ready. The selected runtime and service account must be available to KServe in the project namespace.
+
+For private images, enter the path to a Docker `config.json` containing inline `auths` for the registries the team uses. The CLI uses `jq` to check the file and `kubectl` in the current context to create the team namespace if needed and create or update its shared `image-pull-secret`. For owner `analytics`, this is `ml-analytics/image-pull-secret`. Only the Secret name goes into the project files. KServe references it automatically. Pipeline tasks that pull private images must reference it in their pod or service account in the same namespace. Leave the path blank for public images.
+
+Enter training environment variables one `KEY=VALUE` per prompt and finish with a blank line. These values go into Git and the namespace's `training-env` ConfigMap. Use Kubernetes Secrets for sensitive values.
+
+For unattended initialization, pass the three positional arguments and set any of `ML_PROJECT_RUNTIME`, `ML_PROJECT_FRAMEWORK`, `ML_PROJECT_MODEL_URI`, `ML_PROJECT_SERVICE_ACCOUNT`, `ML_PROJECT_DOCKER_CONFIG`, and `ML_PROJECT_TRAINING_ENV`. The last variable accepts newline-separated entries, for example:
+
+```bash
+ML_PROJECT_TRAINING_ENV=$'NUM_WORKERS=4\nLOG_LEVEL=info' \
+  /path/to/ml-platform/bootstrap/init-project.sh churn analytics ./training/pipeline.py
+```
+
 The script moves the supplied Python file to `projects/churn/pipeline.py` and creates a Helm chart:
 
 ```text
@@ -42,9 +55,9 @@ projects/churn/
 ```
 
 By default, the script resolves the latest stable `ml-project` release from
-`oci://ghcr.io/nazarsenchuk/ml-platform/charts` and writes its exact version to
+`https://nazarsenchuk.github.io/helm-charts` and writes its exact version to
 `Chart.yaml`. Set `ML_PROJECT_CHART_VERSION` to pin a specific release or
-`ML_PROJECT_CHART_REPOSITORY` to use a different OCI repository. Argo CD fetches
+`ML_PROJECT_CHART_REPOSITORY` to use a different Helm or OCI repository. Argo CD fetches
 the dependency during rendering. For local rendering, run
 `helm dependency build projects/churn` first.
 
@@ -58,21 +71,19 @@ that file for values, and syncs the chart into `ml-<owner>`.
 
 Set `PROJECTS_PATH` or `PROJECTS_REVISION` during installation to use a different directory or branch (defaults: `projects` and `main` when using the default platform revision).
 
-### Publish the shared chart
+### Access the shared chart
 
-Set the chart version in `charts/ml-project/Chart.yaml`, commit it, and push a
-matching tag. For version `0.1.0`:
+Add the public repository to Helm, list the published versions, and download the latest chart:
 
 ```sh
-git tag ml-project-v0.1.0
-git push origin ml-project-v0.1.0
+helm repo add helm-charts https://nazarsenchuk.github.io/helm-charts
+helm repo update helm-charts
+helm search repo helm-charts/ml-project --versions
+helm pull helm-charts/ml-project
 ```
 
-The [publish workflow](.github/workflows/publish-ml-project.yaml) validates the
-chart and tag, then uses `helm/chart-releaser-action@main` to package the chart
-and publish it to GHCR.
-After the first release, set the package visibility to public for anonymous
-Helm and Argo CD pulls, or configure both clients with GHCR read credentials.
+The `helm-charts` repository publishes `ml-project` independently of platform
+releases. Use `--version` with `helm pull` to select a listed version.
 
 ### Training environment
 
