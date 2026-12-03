@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v1.2.0 (2026-12-03)
+
+### Features
+
+- Implementing kyverno
+  ([`a238488`](https://github.com/NazarSenchuk/ml-platform/commit/a238488f6e8fd4ce58a7eac374c434fe8a3f7f41))
+
+
 ## v1.1.0 (2026-12-03)
 
 ### Features
