@@ -19,8 +19,8 @@ if [[ ! -f $pipeline || ! -r $pipeline ]]; then
 fi
 
 label='^[a-z]([a-z0-9-]*[a-z0-9])?$'
-if [[ ! $name =~ $label || ! $owner =~ $label || ${#name} -gt 54 || ${#owner} -gt 60 ]]; then
-  echo 'Use lowercase names starting with a letter, with digits or internal hyphens. Maximum lengths: project 54, owner 60.' >&2
+if [[ ! $name =~ $label || ! $owner =~ $label || ${#name} -gt 54 || ${#owner} -gt 63 ]]; then
+  echo 'Use lowercase names starting with a letter, with digits or internal hyphens. Maximum lengths: project 54, owner 63.' >&2
   exit 2
 fi
 
@@ -46,14 +46,21 @@ prompt() {
   fi
 }
 
-namespace="ml-$owner"
+namespace="ml-$name"
 prompt ML_PROJECT_RUNTIME 'KServe runtime [mlserver]' mlserver
 prompt ML_PROJECT_FRAMEWORK 'Model framework [sklearn]' sklearn
 prompt ML_PROJECT_MODEL_URI 'Model storage URI (e.g. s3://bucket/model, Enter to defer serving)' ''
-prompt ML_PROJECT_SERVICE_ACCOUNT 'Serving service account [s3-model-reader]' s3-model-reader
-prompt ML_PROJECT_DOCKER_CONFIG "Docker config.json path to create/update $namespace/image-pull-secret (Enter for public images)" ''
+prompt ML_PROJECT_DOCKER_CONFIG "Docker config.json path for private pipeline images in $namespace (Enter for public images)" ''
+prompt ML_PROJECT_CPU_REQUEST 'Default CPU request per container [100m]' 100m
+prompt ML_PROJECT_MEMORY_REQUEST 'Default memory request per container [128Mi]' 128Mi
+prompt ML_PROJECT_CPU_LIMIT 'Default CPU limit per container [2]' 2
+prompt ML_PROJECT_MEMORY_LIMIT 'Default memory limit per container [4Gi]' 4Gi
+prompt ML_PROJECT_GPU_LIMIT "Total NVIDIA GPUs available in $namespace [0]" 0
+if [[ ! $ML_PROJECT_GPU_LIMIT =~ ^(0|[1-9][0-9]*)$ ]]; then
+  echo 'The project GPU limit must be a non-negative whole number.' >&2
+  exit 2
+fi
 
-pull_secret=''
 if [[ -n $ML_PROJECT_DOCKER_CONFIG ]]; then
   if [[ $ML_PROJECT_DOCKER_CONFIG == '~/'* ]]; then
     ML_PROJECT_DOCKER_CONFIG="$HOME/${ML_PROJECT_DOCKER_CONFIG:2}"
@@ -70,7 +77,6 @@ if [[ -n $ML_PROJECT_DOCKER_CONFIG ]]; then
     echo 'Supply Docker config.json with inline registry credentials under auths. Kubernetes cannot use a local Docker credential helper.' >&2
     exit 2
   fi
-  pull_secret=image-pull-secret
 fi
 
 if [[ -t 0 && -z ${ML_PROJECT_TRAINING_ENV+x} ]]; then
@@ -107,20 +113,30 @@ metadata:
 
 ml-project:
   name: "$name"
-  dockerPullSecret: $(yaml_string "$pull_secret")
   serving:
     runtime: $(yaml_string "$ML_PROJECT_RUNTIME")
     framework: $(yaml_string "$ML_PROJECT_FRAMEWORK")
-    serviceAccountName: $(yaml_string "$ML_PROJECT_SERVICE_ACCOUNT")
 EOF
 if [[ -n $ML_PROJECT_MODEL_URI ]]; then
   printf '    model:\n      storageUri: %s\n' "$(yaml_string "$ML_PROJECT_MODEL_URI")" >> "$project/project.yaml"
 fi
+cat >> "$project/project.yaml" <<EOF
+  training:
+    imagePullSecret: $(yaml_string "${ML_PROJECT_DOCKER_CONFIG:+image-pull-secret}")
+    resources:
+      requests:
+        cpu: $(yaml_string "$ML_PROJECT_CPU_REQUEST")
+        memory: $(yaml_string "$ML_PROJECT_MEMORY_REQUEST")
+      limits:
+        cpu: $(yaml_string "$ML_PROJECT_CPU_LIMIT")
+        memory: $(yaml_string "$ML_PROJECT_MEMORY_LIMIT")
+      gpu: $ML_PROJECT_GPU_LIMIT
+EOF
 
 if [[ -n ${ML_PROJECT_TRAINING_ENV:-} ]]; then
   {
     env_keys=' '
-    printf '  training:\n    env:\n'
+    printf '    env:\n'
     while IFS= read -r entry; do
       [[ -n $entry ]] || continue
       if [[ ! $entry =~ ^[A-Za-z_][A-Za-z0-9_]*= || $entry == *[[:cntrl:]]* ]]; then
@@ -142,13 +158,13 @@ cat > "$project/templates/compiled-pipeline.yaml" <<'EOF'
 {{ .Files.Get "pipeline.yaml" }}
 EOF
 
-if [[ -n $pull_secret ]]; then
+if [[ -n $ML_PROJECT_DOCKER_CONFIG ]]; then
   kubectl create namespace "$namespace" --dry-run=client -o yaml |
     kubectl apply --server-side --field-manager=ml-project-init -f -
-  kubectl create secret docker-registry "$pull_secret" --namespace "$namespace" \
+  kubectl create secret docker-registry image-pull-secret --namespace "$namespace" \
     --from-file=".dockerconfigjson=$ML_PROJECT_DOCKER_CONFIG" --dry-run=client -o yaml |
     kubectl apply --server-side --field-manager=ml-project-init -f - 2>/dev/null || {
-      echo "Could not apply $namespace/$pull_secret. Check the active kubectl context and Secret write permissions." >&2
+      echo "Could not apply $namespace/image-pull-secret. Check the active kubectl context and Secret write permissions." >&2
       exit 1
     }
 fi

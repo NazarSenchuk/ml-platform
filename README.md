@@ -31,13 +31,15 @@ From your projects repository, run the downloaded init script. Replace `/path/to
 /path/to/ml-platform/bootstrap/init-project.sh churn analytics ./training/pipeline.py
 ```
 
-In a terminal, the CLI prompts for the KServe runtime, model framework, model storage URI, and serving service account. Press Enter to use `mlserver`, `sklearn`, and `s3-model-reader`. Supply a URI such as `s3://my-bucket/churn/1` to create an InferenceService, or leave the URI empty until a model is ready. The selected runtime and service account must be available to KServe in the project namespace.
+The CLI prompts for the KServe runtime (default `mlserver`), model framework (default `sklearn`), and model storage URI. Supply a URI such as `s3://my-bucket/churn/1` to create an InferenceService, or leave it empty until a model is ready. Use a release of `ml-project` that deploys inference in `kserve`. Its predictor uses `kserve/default-kserve-account` to access the model, and the selected runtime must be available there.
 
-For private images, enter the path to a Docker `config.json` containing inline `auths` for the registries the team uses. The CLI uses `jq` to check the file and `kubectl` in the current context to create the team namespace if needed and create or update its shared `image-pull-secret`. For owner `analytics`, this is `ml-analytics/image-pull-secret`. Only the Secret name goes into the project files. KServe references it automatically. Pipeline tasks that pull private images must reference it in their pod or service account in the same namespace. Leave the path blank for public images.
+For private pipeline images, enter the path to a Docker `config.json` containing inline `auths`. The CLI uses `jq` to check the file and `kubectl` to apply `ml-churn/image-pull-secret` for the example above. Starting with chart 1.1.0, setting `ml-project.training.imagePullSecret` adds that Secret to new KFP v2 component pods in the project namespace. The policy preserves other pull secrets and skips pods that already reference it. Leave the path blank for public images. Configure any private serving-image credentials separately in `kserve`.
+
+The CLI also prompts for default container CPU and memory requests and limits, plus the project's total NVIDIA GPU allowance. For unattended setup, set `ML_PROJECT_CPU_REQUEST`, `ML_PROJECT_MEMORY_REQUEST`, `ML_PROJECT_CPU_LIMIT`, `ML_PROJECT_MEMORY_LIMIT`, and `ML_PROJECT_GPU_LIMIT`. Chart 1.1.0 creates a `LimitRange` in the project namespace. Containers with missing settings receive requests of `100m` CPU and `128Mi` memory and limits of `2` CPU and `4Gi` memory by default. Tasks can supply their own values. A separate `ResourceQuota` caps total `requests.nvidia.com/gpu` across the namespace (default `0`). GPU training tasks must request their own GPUs.
 
 Enter training environment variables one `KEY=VALUE` per prompt and finish with a blank line. These values go into Git and the namespace's `training-env` ConfigMap. Use Kubernetes Secrets for sensitive values.
 
-For unattended initialization, pass the three positional arguments and set any of `ML_PROJECT_RUNTIME`, `ML_PROJECT_FRAMEWORK`, `ML_PROJECT_MODEL_URI`, `ML_PROJECT_SERVICE_ACCOUNT`, `ML_PROJECT_DOCKER_CONFIG`, and `ML_PROJECT_TRAINING_ENV`. The last variable accepts newline-separated entries, for example:
+For unattended initialization, pass the three positional arguments and set any of `ML_PROJECT_RUNTIME`, `ML_PROJECT_FRAMEWORK`, `ML_PROJECT_MODEL_URI`, `ML_PROJECT_DOCKER_CONFIG`, and `ML_PROJECT_TRAINING_ENV`. The last variable accepts newline-separated entries, for example:
 
 ```bash
 ML_PROJECT_TRAINING_ENV=$'NUM_WORKERS=4\nLOG_LEVEL=info' \
@@ -67,7 +69,9 @@ The workflow runs
 `python pipeline.py --output pipeline.yaml` from the project directory and commits the
 result. The script must produce Kubernetes manifests, such as Kubeflow `Pipeline` and
 `PipelineVersion` resources. Argo CD discovers the chart through `project.yaml`, uses
-that file for values, and syncs the chart into `ml-<owner>`.
+that file for values, and deploys training resources into `ml-<project>`. The owner is recorded as an Application label.
+
+When upgrading an existing owner-based installation, reapply the project ApplicationSet using the updated bootstrap installer. Before the first sync to the new destination, provision any required pipeline pull Secret in `ml-<project>` and update manifests with explicit namespace references. Existing projects pin their chart version in `Chart.yaml`; update that dependency to the release that places inference in `kserve`.
 
 Set `PROJECTS_PATH` or `PROJECTS_REVISION` during installation to use a different directory or branch (defaults: `projects` and `main` when using the default platform revision).
 
@@ -101,3 +105,5 @@ ml-project:
 ```
 
 Install the shared environment once per namespace. Use Kubernetes Secrets for credentials.
+
+MLflow proxies artifact uploads and downloads to S3 using the credentials in its own namespace. New experiments use an `mlflow-artifacts:/` location by default. After upgrading, projects whose experiments already have an `s3://` location can select a new experiment name with `MLFLOW_EXPERIMENT_NAME` to use the proxy.

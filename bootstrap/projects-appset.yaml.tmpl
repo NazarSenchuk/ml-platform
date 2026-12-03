@@ -27,7 +27,7 @@ spec:
         path: '{{ .path.path }}'
       destination:
         server: https://kubernetes.default.svc
-        namespace: 'ml-{{ .metadata.owner }}'
+        namespace: 'ml-{{ .metadata.name }}'
       syncPolicy:
         automated:
           prune: true
