@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v1.3.0 (2026-12-07)
+
+### Bug Fixes
+
+- Improve init project script
+  ([`ade3d7d`](https://github.com/NazarSenchuk/ml-platform/commit/ade3d7dab27db86942f7a989eb04c9a6d3de8c20))
+
+### Features
+
+- Implementing port and fix compiling
+  ([`2edac3b`](https://github.com/NazarSenchuk/ml-platform/commit/2edac3b24d702cd50763be86f2bc0a5e8e0e9f7b))
+
+
 ## v1.2.2 (2026-12-03)
 
 ### Bug Fixes
