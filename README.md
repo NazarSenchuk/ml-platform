@@ -4,11 +4,11 @@ Install Argo CD, MLflow, KServe, and Kubeflow Pipelines on your Kubernetes clust
 
 ## Install
 
-You need Bash, Helm, kubectl, `envsubst` (GNU gettext), and access to an S3 bucket. Point kubectl at the target cluster with an account that can install cluster resources. Download the bootstrap scripts and templates, including `init-project.sh`:
+You need Bash, Helm, kubectl, `envsubst` (GNU gettext), and access to an S3 bucket. Point kubectl at the target cluster with an account that can install cluster resources. In a separate directory, download the bootstrap files and the compile workflow:
 
 ```sh
 curl -fsSL https://github.com/NazarSenchuk/ml-platform/archive/refs/heads/main.tar.gz |
-  tar -xz --strip-components=1 ml-platform-main/bootstrap
+  tar -xz --strip-components=1 ml-platform-main/bootstrap ml-platform-main/.github/workflows/compile-projects.yaml
 ```
 
 Run `bash bootstrap/install.sh`. Press Enter to accept a displayed default or enter your own value. The installer prompts for the revisions, projects repository and path, Argo CD namespace, platform mode, storage class, domain, ingress class, bucket, and S3 credentials.
@@ -63,8 +63,8 @@ By default, the script resolves the latest stable `ml-project` release from
 the dependency during rendering. For local rendering, run
 `helm dependency build projects/churn` first.
 
-Commit the scaffolded files. For a separate projects repository, install or update
-[the compile workflow](.github/workflows/compile-projects.yaml) in its `.github/workflows/` directory.
+The init script copies `.github/workflows/compile-projects.yaml` into your projects
+repository if it is missing. Commit the workflow along with the scaffolded project.
 The workflow runs
 `python pipeline.py --output pipeline.yaml` from the project directory and commits the
 result. The script must produce Kubernetes manifests, such as Kubeflow `Pipeline` and

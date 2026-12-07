@@ -169,6 +169,15 @@ if [[ -n $ML_PROJECT_DOCKER_CONFIG ]]; then
     }
 fi
 
+workflow_dir=.github/workflows
+workflow="$workflow_dir/compile-projects.yaml"
+if [[ ! -f $workflow ]]; then
+  platform_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+  mkdir -p -- "$workflow_dir"
+  cp -n -- "$platform_dir/$workflow" "$workflow_dir/"
+  echo "Commit $workflow with the project."
+fi
+
 mv -- "$pipeline" "$project/pipeline.py"
 trap - EXIT
 echo "Created $project. Commit the entire project directory."
