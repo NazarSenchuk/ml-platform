@@ -2,12 +2,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [[ -z ${REPO_URL:-} ]]; then
-  if [[ -e "$ROOT_DIR/.git" ]] && command -v git >/dev/null; then
-    REPO_URL=$(git -C "$ROOT_DIR" remote get-url origin 2>/dev/null) || REPO_URL=""
-  fi
-  REPO_URL=${REPO_URL:-https://github.com/NazarSenchuk/ml-platform.git}
+projects_default=${REPO_URL:-}
+if [[ -z ${PROJECTS_REPO_URL:-} && -z $projects_default && -e "$ROOT_DIR/.git" ]] && command -v git >/dev/null; then
+  projects_default=$(git -C "$ROOT_DIR" remote get-url origin 2>/dev/null) || projects_default=""
 fi
+REPO_URL=${REPO_URL:-https://github.com/NazarSenchuk/ml-platform.git}
 
 manifest_keys=(REPO_URL)
 input() {
@@ -22,7 +21,7 @@ input() {
 }
 
 input REVISION "Platform revision" main
-input PROJECTS_REPO_URL "Projects repository URL (use its SSH clone URL for a deploy key)" "$REPO_URL"
+input PROJECTS_REPO_URL "Projects repository URL (use its SSH clone URL for a deploy key)" "${projects_default:-$REPO_URL}"
 GITOPS_SSH_KEY_PATH=${GITOPS_SSH_KEY_PATH:-}
 if [[ -z $GITOPS_SSH_KEY_PATH && -t 0 ]]; then
   read -r -p "Path to the projects repository SSH private key (Enter to skip): " GITOPS_SSH_KEY_PATH

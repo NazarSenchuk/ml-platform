@@ -13,7 +13,7 @@ curl -fsSL https://github.com/NazarSenchuk/ml-platform/archive/refs/heads/main.t
 
 Run `bash bootstrap/install.sh`. Press Enter to accept a displayed default or enter your own value. The installer prompts for the revisions, projects repository and path, Argo CD namespace, platform mode, storage class, domain, ingress class, bucket, and S3 credentials.
 
-The platform repository defaults to the checkout’s Git origin, or the upstream HTTPS URL for a standalone download. Set `REPO_URL` to override it. Argo CD needs read access using the selected URL, including credentials for SSH remotes.
+The installer loads `applications/infrastructure` from `https://github.com/NazarSenchuk/ml-platform.git` by default. Set `REPO_URL` to use a fork containing that chart. The projects repository prompt defaults to an explicit `REPO_URL`, then the bootstrap checkout’s Git origin, then the platform URL. Set `PROJECTS_REPO_URL` to select the repository containing your pipelines. Argo CD needs read access to both sources.
 
 For a private projects repository, grant the SSH key read access by registering its public key with the Git host. At the projects repository prompt, enter the SSH clone URL (for example, `git@github.com:your-org/ml-projects.git`), then enter the path to the matching private key. The installer creates or updates the `ml-platform-projects-repo` Secret in the selected Argo CD namespace before applying the ApplicationSet. For unattended installs, set `PROJECTS_REPO_URL` and `GITOPS_SSH_KEY_PATH`. Leave the key path empty for a public repository or one with credentials already configured in Argo CD.
 
@@ -66,9 +66,12 @@ the dependency during rendering. For local rendering, run
 The init script copies `.github/workflows/compile-projects.yaml` into your projects
 repository if it is missing. Commit the workflow along with the scaffolded project.
 The workflow runs
-`python pipeline.py --output pipeline.yaml` from the project directory and commits the
-result. The script must produce Kubernetes manifests, such as Kubeflow `Pipeline` and
-`PipelineVersion` resources. Argo CD discovers the chart through `project.yaml`, uses
+`python pipeline.py --output pipeline.yaml` from the project directory. The script
+must produce Kubernetes manifests. Before committing the output, the workflow sets
+the namespace of every Kubeflow `Pipeline` and `PipelineVersion` to
+`ml-<metadata.name>` using the project's `project.yaml`. For an existing projects
+repository, update its copy of the workflow and run **Compile projects** to regenerate
+manifests that specify an old namespace. Argo CD discovers the chart through `project.yaml`, uses
 that file for values, and deploys training resources into `ml-<project>`. The owner is recorded as an Application label.
 
 When upgrading an existing owner-based installation, reapply the project ApplicationSet using the updated bootstrap installer. Before the first sync to the new destination, provision any required pipeline pull Secret in `ml-<project>` and update manifests with explicit namespace references. Existing projects pin their chart version in `Chart.yaml`; update that dependency to the release that places inference in `kserve`.

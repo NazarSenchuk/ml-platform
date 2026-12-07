@@ -30,23 +30,39 @@ jobs:
         run: python -m pip install 'kfp[kubernetes]==2.18.2'
 
       - name: Compile projects in parallel
-        shell: bash
+        shell: python
         run: |
-          shopt -s nullglob
-          descriptors=(projects/*/project.yaml)
-          echo "Discovered ${#descriptors[@]} projects"
-          if (( ${#descriptors[@]} == 0 )); then exit 0; fi
+          import os
+          import subprocess
+          import sys
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
 
-          printf '%s\0' "${descriptors[@]}" | xargs -0 -n1 -P "$(nproc)" bash -ec '
-            cd "$(dirname "$1")"
-            echo "Compiling ${PWD##*/}"
-            if [[ -f templates/compiled-pipeline.yaml ]]; then
-              python pipeline.py --output pipeline.yaml
-            else
-              mkdir -p templates
-              python pipeline.py --output templates/pipeline.yaml
-            fi
-          ' _
+          import yaml
+
+          def compile_project(descriptor):
+              project = descriptor.parent
+              namespace = "ml-" + yaml.safe_load(descriptor.read_text())["metadata"]["name"]
+              print(f"Compiling {project} for {namespace}", flush=True)
+              output = Path("pipeline.yaml")
+              if not (project / "templates/compiled-pipeline.yaml").is_file():
+                  (project / "templates").mkdir(exist_ok=True)
+                  output = Path("templates/pipeline.yaml")
+
+              subprocess.run([sys.executable, "pipeline.py", "--output", str(output)],
+                             cwd=project, check=True)
+              manifest = project / output
+              resources = list(yaml.safe_load_all(manifest.read_text()))
+              for resource in resources:
+                  if resource and resource.get("apiVersion", "").startswith("pipelines.kubeflow.org/"):
+                      if resource["kind"] in ("Pipeline", "PipelineVersion"):
+                          resource["metadata"]["namespace"] = namespace
+              manifest.write_text(yaml.safe_dump_all(resources, sort_keys=False))
+
+          descriptors = sorted(Path("projects").glob("*/project.yaml"))
+          print(f"Discovered {len(descriptors)} projects", flush=True)
+          with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+              list(pool.map(compile_project, descriptors))
 
       - name: Commit generated manifests
         shell: bash

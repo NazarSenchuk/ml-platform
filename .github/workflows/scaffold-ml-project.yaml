@@ -1,0 +1,217 @@
+name: Scaffold ML project
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:           { description: Project name, required: true, type: string }
+      owner:          { description: Owner team, required: true, type: string }
+      runtime:        { description: KServe runtime, required: true, type: string, default: mlserver }
+      framework:      { description: Model framework, required: true, type: string, default: sklearn }
+      model_uri:      { description: Model storage URI (empty defers serving), required: false, type: string, default: "" }
+      cpu_request:    { required: true, type: string, default: 100m }
+      memory_request: { required: true, type: string, default: 128Mi }
+      cpu_limit:      { required: true, type: string, default: "2" }
+      memory_limit:   { required: true, type: string, default: 4Gi }
+      gpu_limit:      { required: true, type: string, default: "0" }
+      training_env:   { description: "Newline-separated non-secret KEY=VALUE pairs", required: false, type: string, default: "" }
+      chart_version:  { description: ml-project chart version (empty = latest), required: false, type: string, default: "" }
+      pipeline_code:  { description: Contents of pipeline.py, required: true, type: string }
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: scaffold-ml-project-${{ inputs.name }}
+  cancel-in-progress: false
+
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Inputs go through env vars, never interpolated into the script (prevents script injection).
+      NAME: ${{ inputs.name }}
+      OWNER: ${{ inputs.owner }}
+      RUNTIME: ${{ inputs.runtime }}
+      FRAMEWORK: ${{ inputs.framework }}
+      MODEL_URI: ${{ inputs.model_uri }}
+      CPU_REQUEST: ${{ inputs.cpu_request }}
+      MEMORY_REQUEST: ${{ inputs.memory_request }}
+      CPU_LIMIT: ${{ inputs.cpu_limit }}
+      MEMORY_LIMIT: ${{ inputs.memory_limit }}
+      GPU_LIMIT: ${{ inputs.gpu_limit }}
+      TRAINING_ENV: ${{ inputs.training_env }}
+      CHART_VERSION: ${{ inputs.chart_version }}
+      PIPELINE_CODE: ${{ inputs.pipeline_code }}
+      CHART_REPO: ${{ vars.ML_PROJECT_CHART_REPOSITORY || 'https://nazarsenchuk.github.io/helm-charts' }}
+      PROJECTS_PATH: ${{ vars.PROJECTS_PATH || 'projects' }}
+      BASE_BRANCH: ${{ github.event.repository.default_branch }}
+      GH_TOKEN: ${{ secrets.PROJECT_PR_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          # A PAT or GitHub App token is needed if the PR must trigger other workflows (compile-projects).
+          token: ${{ secrets.PROJECT_PR_TOKEN || github.token }}
+
+      - name: Validate inputs
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          label='^[a-z]([a-z0-9-]*[a-z0-9])?$'
+          [[ $NAME =~ $label && ${#NAME} -le 54 ]] \
+            || fail "Project name must be lowercase, start with a letter, use digits or internal hyphens, max 54 chars."
+          [[ -n $OWNER && ${#OWNER} -le 63 && $OWNER != *[[:cntrl:]]* ]] \
+            || fail "Owner must be a non-empty single line, max 63 chars."
+          [[ $RUNTIME =~ ^[a-z0-9-]+$ ]] || fail "Invalid runtime: $RUNTIME"
+          [[ $FRAMEWORK =~ ^[a-z0-9-]+$ ]] || fail "Invalid framework: $FRAMEWORK"
+          if [[ -n $MODEL_URI ]]; then
+            [[ $MODEL_URI =~ ^[a-z0-9]+://[^[:space:][:cntrl:]]+$ ]] \
+              || fail "Model URI must look like s3://bucket/model (no spaces)."
+          fi
+          cpu='^[0-9]+(\.[0-9]+)?m?$'
+          mem='^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$'
+          [[ $CPU_REQUEST =~ $cpu && $CPU_LIMIT =~ $cpu ]] || fail "Invalid CPU quantity."
+          [[ $MEMORY_REQUEST =~ $mem && $MEMORY_LIMIT =~ $mem ]] || fail "Invalid memory quantity."
+          [[ $GPU_LIMIT =~ ^(0|[1-9][0-9]*)$ ]] || fail "GPU limit must be a non-negative whole number."
+          [[ -z $CHART_VERSION || $CHART_VERSION =~ ^[0-9A-Za-z.+-]+$ ]] || fail "Invalid chart version."
+          [[ -n ${PIPELINE_CODE//[[:space:]]/} ]] || fail "Pipeline code is empty."
+          [[ $PROJECTS_PATH =~ ^[A-Za-z0-9._/-]+$ && $PROJECTS_PATH != *..* ]] || fail "Invalid PROJECTS_PATH."
+
+          [[ ! -e $PROJECTS_PATH/$NAME ]] || fail "$PROJECTS_PATH/$NAME already exists on $BASE_BRANCH."
+          if git ls-remote --exit-code --heads origin "ml-project/$NAME" >/dev/null 2>&1; then
+            fail "Branch ml-project/$NAME already exists. Merge or delete it first."
+          fi
+
+          printf '%s\n' "$PIPELINE_CODE" > "$RUNNER_TEMP/pipeline.py"
+          python3 -m py_compile "$RUNNER_TEMP/pipeline.py" \
+            || fail "pipeline.py has a Python syntax error."
+
+          # Training variables are committed to Git, so reject anything that looks like a secret.
+          declare -A seen=()
+          while IFS= read -r entry; do
+            [[ -n $entry ]] || continue
+            [[ $entry =~ ^[A-Za-z_][A-Za-z0-9_]*= && $entry != *[[:cntrl:]]* ]] \
+              || fail "Each training variable must be KEY=VALUE (got: ${entry%%=*})."
+            key=${entry%%=*}
+            [[ -z ${seen[$key]:-} ]] || fail "Duplicate training variable: $key"
+            seen[$key]=1
+            if [[ ${key^^} =~ (SECRET|PASSWORD|PASSWD|TOKEN|PRIVATE|CREDENTIAL|API_?KEY|ACCESS_?KEY) ]]; then
+              fail "Training variable $key looks like a secret. Secrets must not be stored in Git."
+            fi
+          done <<< "$TRAINING_ENV"
+
+      - name: Generate project files
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          yaml_string() { printf "'%s'" "${1//\'/\'\'}"; }
+
+          chart_repo=${CHART_REPO%/}
+          if [[ $chart_repo == oci://* ]]; then
+            chart=("$chart_repo/ml-project")
+          else
+            chart=(ml-project --repo "$chart_repo")
+          fi
+          chart_version=${CHART_VERSION:-$(helm show chart "${chart[@]}" | awk '/^version:/ {print $2}')}
+          [[ -n $chart_version ]] || fail "Could not resolve the ml-project chart version from $chart_repo."
+
+          project="$PROJECTS_PATH/$NAME"
+          mkdir -p "$project/templates"
+
+          cat > "$project/Chart.yaml" <<EOF
+          apiVersion: v2
+          name: "$NAME"
+          version: 0.1.0
+          dependencies:
+            - name: ml-project
+              version: "$chart_version"
+              repository: "$chart_repo"
+          EOF
+
+          {
+            cat <<EOF
+          metadata:
+            name: "$NAME"
+            owner: $(yaml_string "$OWNER")
+
+          ml-project:
+            name: "$NAME"
+            serving:
+              runtime: $(yaml_string "$RUNTIME")
+              framework: $(yaml_string "$FRAMEWORK")
+          EOF
+            if [[ -n $MODEL_URI ]]; then
+              printf '    model:\n      storageUri: %s
+' "$(yaml_string "$MODEL_URI")"
+            fi
+            cat <<EOF
+            training:
+              imagePullSecret: ''
+              resources:
+                requests:
+                  cpu: $(yaml_string "$CPU_REQUEST")
+                  memory: $(yaml_string "$MEMORY_REQUEST")
+                limits:
+                  cpu: $(yaml_string "$CPU_LIMIT")
+                  memory: $(yaml_string "$MEMORY_LIMIT")
+                gpu: $GPU_LIMIT
+          EOF
+            if [[ -n ${TRAINING_ENV//[[:space:]]/} ]]; then
+              printf '    env:
+'
+              while IFS= read -r entry; do
+                [[ -n $entry ]] || continue
+                printf '      %s: %s
+' "$(yaml_string "${entry%%=*}")" "$(yaml_string "${entry#*=}")"
+              done <<< "$TRAINING_ENV"
+            fi
+          } | sed 's/^          //' > "$project/project.yaml"
+
+          cp "$RUNNER_TEMP/pipeline.py" "$project/pipeline.py"
+
+          cat > "$project/templates/compiled-pipeline.yaml" <<'EOF'
+          {{ .Files.Get "pipeline.yaml" }}
+          EOF
+          sed -i 's/^          //' "$project/templates/compiled-pipeline.yaml" "$project/Chart.yaml"
+
+          echo "Generated:"; find "$project" -type f | sort
+          echo "--- project.yaml ---"; cat "$project/project.yaml"
+          # Sanity check: the generated YAML must parse.
+          python3 -c "import sys,yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]" \
+            "$project/project.yaml" "$project/Chart.yaml"
+
+      - name: Open pull request
+        run: |
+          set -euo pipefail
+          branch="ml-project/$NAME"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add -- "$PROJECTS_PATH/$NAME"
+          git commit -m "feat(ml): add project $NAME"
+          git push origin "$branch"
+
+          body=$(cat <<EOF
+          ## New ML pipeline project: \`$NAME\`
+
+          | | |
+          |---|---|
+          | Owner | $OWNER |
+          | Runtime / framework | $RUNTIME / $FRAMEWORK |
+          | Model URI | ${MODEL_URI:-_deferred_} |
+          | CPU (req / limit) | $CPU_REQUEST / $CPU_LIMIT |
+          | Memory (req / limit) | $MEMORY_REQUEST / $MEMORY_LIMIT |
+          | GPUs | $GPU_LIMIT |
+
+          Created by Port self-service. After merge, \`compile-projects\` compiles \`pipeline.py\`
+          and Argo CD deploys namespace \`ml-$NAME\`.
+          EOF
+          )
+          body=$(sed 's/^          //' <<< "$body")
+
+          pr_url=$(gh pr create --base "$BASE_BRANCH" --head "$branch" \
+            --title "feat(ml): add project $NAME" --body "$body")
+          echo "Opened $pr_url"
+          echo "### Pull request" >> "$GITHUB_STEP_SUMMARY"
+          echo "$pr_url" >> "$GITHUB_STEP_SUMMARY"
